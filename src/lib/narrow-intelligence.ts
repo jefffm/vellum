@@ -160,13 +160,19 @@ export function buildNarrowPlanningRecords(input: {
     passages,
     input.target
   );
-  const plannedVoiceIds = new Set(
-    phraseObligations.flatMap((obligation) =>
-      obligation.targetVoices.map((voice) => voice.sourceVoiceId)
-    )
-  );
-  const isSectionalReduction = (input.analysis.sourceVoiceGraph?.voices ?? []).some(
-    (voice) => !plannedVoiceIds.has(voice.id)
+  const plannedEventsByVoice = new Map<string, Set<string>>();
+  for (const obligation of phraseObligations) {
+    for (const voice of obligation.targetVoices) {
+      const planned = plannedEventsByVoice.get(voice.sourceVoiceId) ?? new Set<string>();
+      for (const eventId of voice.sourceEventIds) planned.add(eventId);
+      for (const eventId of voice.restEventIds) planned.add(eventId);
+      plannedEventsByVoice.set(voice.sourceVoiceId, planned);
+    }
+  }
+  // A voice can be present in the plan but only partly retained. Classify
+  // using the same events as the material dispositions saved with the plan.
+  const isSectionalReduction = (input.analysis.sourceVoiceGraph?.voices ?? []).some((voice) =>
+    voice.eventIds.some((id) => !plannedEventsByVoice.get(voice.id)?.has(id))
   );
   const decisions = [
     {
@@ -299,13 +305,7 @@ export function buildNarrowPlanningRecords(input: {
         rationale: `Minimal projection retains Preservation Target ${target.id}.`,
       })),
       ...(input.analysis.sourceVoiceGraph?.voices ?? []).flatMap((voice) => {
-        const plannedIds = new Set(
-          phraseObligations.flatMap((obligation) =>
-            obligation.targetVoices
-              .filter((targetVoice) => targetVoice.sourceVoiceId === voice.id)
-              .flatMap((targetVoice) => targetVoice.sourceEventIds)
-          )
-        );
+        const plannedIds = plannedEventsByVoice.get(voice.id) ?? new Set<string>();
         const retained = voice.eventIds.filter((id) => plannedIds.has(id));
         const omitted = voice.eventIds.filter((id) => !plannedIds.has(id));
         return [
@@ -313,7 +313,9 @@ export function buildNarrowPlanningRecords(input: {
             ? [
                 {
                   sourceObjectIds: retained,
-                  disposition: "redistributed" as const,
+                  disposition: isSectionalReduction
+                    ? ("redistributed" as const)
+                    : ("retained" as const),
                   rationale: `Source Voice ${voice.id} has explicit phrase continuity in the target plan.`,
                 },
               ]

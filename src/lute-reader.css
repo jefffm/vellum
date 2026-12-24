@@ -1,0 +1,622 @@
+/* Only a saved lute projection takes over the reading desk. Other score,
+   manuscript and chat surfaces keep their own navigation and layout. */
+body:has(.lute-reader) #vellum-debug-export,
+body:has(.lute-reader:not(.with-chat)) #vellum-launcher-bar,
+#app:has(.lute-reader:not(.with-chat)) > :is(chat-panel, pi-chat-panel) {
+  display: none !important;
+}
+#app:has(.lute-reader:not(.with-chat)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.artifact-preview-shell.lute-reader {
+  --paper: #fffef9;
+  --ink: #222b29;
+  --muted: #52645f;
+  --sea: #155b54;
+  --rust: #953c24;
+  position: relative;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  background: #efeee8;
+  color: var(--ink);
+  font:
+    14px/1.45 system-ui,
+    sans-serif;
+  color-scheme: light;
+  container-type: inline-size;
+}
+.lute-reader [hidden] {
+  display: none !important;
+}
+.lute-reader button,
+.lute-reader select {
+  font: inherit;
+  color: inherit;
+  border: 1px solid #cccec4;
+  background: var(--paper);
+  padding: 6px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.lute-reader button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.lute-reader button:not(:disabled):hover {
+  background: #e5eae3;
+  color: #113c35;
+}
+.lute-reader button:focus-visible,
+.lute-reader select:focus-visible {
+  outline: 2px solid #bb7121;
+  outline-offset: 2px;
+}
+.lute-reader input {
+  accent-color: var(--sea);
+}
+.lute-toolbar,
+.lute-transport {
+  font-size: 13px;
+}
+.lute-nav,
+.lute-tools,
+.lute-tools-row,
+.lute-layers,
+.lute-options,
+.lute-intro,
+.lute-legend,
+.lute-difference,
+.lute-shape-head,
+.lute-transport,
+.lute-reader .audio-transport {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.lute-nav {
+  background: #163c38;
+  color: var(--paper);
+  padding: 8px 4%;
+  gap: 12px;
+}
+.lute-brand {
+  font:
+    italic 27px Georgia,
+    serif;
+  letter-spacing: -0.04em;
+  padding-right: 18px;
+  border-right: 1px solid #ffffff45;
+}
+.lute-nav .lute-tools {
+  margin-left: auto;
+}
+.lute-nav button,
+.lute-nav select,
+.lute-nav .artifact-preview-controls button {
+  border-color: #ffffff35;
+  background: transparent;
+  color: #fffef9;
+  padding: 6px 10px;
+  min-width: 0;
+}
+.lute-nav option {
+  color: var(--ink);
+}
+.lute-nav .artifact-output-selector {
+  color: var(--paper);
+}
+.lute-nav .artifact-preview-controls {
+  gap: 5px;
+  display: flex;
+}
+.lute-nav .artifact-preview-controls [data-artifact-zoom-label] {
+  font-size: 12px;
+  color: #d5e5df;
+}
+.lute-nav [data-artifact-fit] {
+  order: 1;
+}
+.lute-nav [data-artifact-zoom-label]:not([data-scaled]) {
+  display: none;
+}
+.lute-nav button[aria-expanded="true"],
+.lute-nav button[data-print] {
+  background: #fcfaf2;
+  color: #143632;
+}
+.lute-tools-row {
+  margin: 12px 4%;
+  justify-content: space-between;
+}
+.lute-layers {
+  gap: 14px;
+}
+.lute-layers label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.lute-layers select {
+  padding: 4px 6px;
+}
+.lute-layers label:first-child,
+.lute-legend b {
+  color: var(--rust);
+}
+.lute-layers label:nth-child(2),
+.lute-legend i {
+  color: var(--sea);
+}
+.lute-layers label:has(:disabled) {
+  opacity: 0.54;
+  cursor: default;
+}
+.lute-options {
+  gap: 2px;
+  border: 1px solid #cccec4;
+  background: #f8f7f2;
+  border-radius: 8px;
+  padding: 3px;
+  font-size: 13px;
+  font-weight: 560;
+}
+.lute-options button {
+  border: none;
+  background: transparent;
+  padding: 6px 13px;
+}
+.lute-reader .lute-options button[aria-pressed="true"] {
+  background: var(--sea);
+  color: white;
+}
+.lute-toolbar output:not(:empty) {
+  display: block;
+  padding: 4px 4%;
+  background: #ffefc7;
+  color: #6a4214;
+}
+.lute-reader .artifact-preview-viewport {
+  padding: 0 4% 2rem;
+  background: none;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 1em;
+}
+.lute-intro,
+.lute-reader .artifact-preview-content,
+.lute-legend {
+  border: 1px solid #d4d3ca;
+  background: var(--paper);
+  padding: 0 3%;
+}
+.lute-intro {
+  justify-content: space-between;
+  align-items: flex-end;
+  border-radius: 6px 6px 0 0;
+  padding-top: 20px;
+  border-bottom: none;
+}
+.lute-intro > div:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lute-intro h1 {
+  font:
+    normal clamp(27px, 2.4cqw, 42px)/1.12 Georgia,
+    serif;
+  letter-spacing: -0.02em;
+  margin: 2px 0 4px;
+}
+.lute-eyebrow {
+  font-size: 11px;
+  font-weight: 680;
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+  color: var(--sea);
+}
+.lute-intro [data-tuning],
+.lute-diapasons,
+.lute-legend,
+.lute-difference [data-change-detail] {
+  font-size: 13px;
+  color: var(--muted);
+}
+.lute-diapasons {
+  text-align: right;
+}
+.lute-diapasons strong {
+  display: block;
+  font:
+    normal 20px/1.4 Georgia,
+    serif;
+  color: #293b37;
+  word-spacing: 0.27em;
+}
+.lute-reader .artifact-preview-content {
+  border-width: 0 1px;
+  box-shadow: none;
+  border-radius: 0;
+  padding-block: 8px;
+  width: 100% !important;
+  max-width: 100%;
+}
+.lute-reader .artifact-preview-content > svg.lute-sheet {
+  display: block;
+  color: #1b2220;
+  overflow: visible;
+}
+.lute-legend {
+  border-radius: 0 0 6px 6px;
+  border-top: none;
+  gap: 6px 18px;
+  padding-block: 8px 14px;
+  box-shadow: 0 5px 7px -6px #222a2430;
+}
+.lute-legend::before {
+  content: "";
+  background: #e5e2d8;
+  flex-basis: 100%;
+  height: 1px;
+  margin-bottom: 3px;
+}
+.lute-legend [data-hint] {
+  margin-left: auto;
+}
+.lute-comparison {
+  padding: 9px 4% 13px;
+  overflow: auto;
+  max-height: 42vh;
+}
+.lute-comparison:has(.lute-shapes) {
+  background: #f5f4ee;
+  border-top: 1px solid #d4d3ca;
+}
+.lute-comparison:has(.lute-shapes) .lute-difference:has([data-review][hidden]) > div:first-child {
+  display: none;
+}
+.lute-comparison:has(.lute-shapes) .lute-difference:has([data-review][hidden]) {
+  float: right;
+}
+.lute-comparison .lute-shape-head {
+  border: 0;
+  padding: 0;
+  margin: 4px 0 10px;
+  justify-content: flex-start;
+}
+.lute-comparison .lute-shape-head strong {
+  margin-right: 6px;
+}
+.lute-comparison .lute-shapes {
+  gap: 8px;
+  padding-bottom: 0;
+}
+.lute-comparison .lute-alternatives .lute-shape {
+  flex: 1 0 356px;
+  padding: 6px 10px;
+  display: grid;
+  grid-template-columns: 162px minmax(0, 1fr);
+  column-gap: 10px;
+}
+.lute-comparison .lute-neck {
+  grid-row: 1 / 6;
+  grid-auto-rows: 13px;
+  line-height: 13px;
+  margin: 0;
+}
+.lute-comparison .lute-effect {
+  padding: 2px 0;
+}
+.lute-comparison .lute-shape .lute-positions {
+  padding: 0 0 3px;
+}
+#app:has(.lute-reader) {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.lute-difference {
+  gap: 10px;
+  font-size: 13px;
+}
+.lute-difference > div:first-child {
+  margin-right: auto;
+}
+.lute-difference b {
+  font-weight: 600;
+  font-size: 15px;
+}
+.lute-shape-head {
+  margin: 12px 0 10px;
+  border-top: 1px solid #d2d4cb;
+  padding-top: 12px;
+  font-size: 13px;
+}
+.lute-shape-head strong {
+  margin-right: auto;
+}
+.lute-reader button[data-review] {
+  border-color: var(--sea);
+  color: var(--sea);
+}
+.lute-reader .lute-alternatives .lute-shape {
+  background: var(--paper);
+}
+.lute-reader .lute-alternatives .lute-shape[aria-pressed="true"] {
+  background: #e2f1ec;
+}
+.lute-sheet text {
+  fill: currentColor;
+  user-select: none;
+}
+.lute-sheet .lute-rule,
+.lute-sheet .lute-bar,
+.lute-sheet .lute-stem,
+.lute-sheet .lute-letter {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.lute-sheet .lute-rule {
+  stroke: #686d64;
+  stroke-width: 0.94;
+}
+.lute-sheet .lute-bar {
+  stroke-width: 1.6;
+}
+.lute-sheet .lute-stem {
+  stroke-width: 1.8;
+}
+.lute-sheet .lute-flag {
+  fill: currentColor;
+}
+.lute-sheet .lute-letter {
+  stroke-width: 2.35;
+}
+.lute-reader .lute-sheet .vellum-score-event > g rect.lute-paper {
+  fill: var(--paper);
+}
+.lute-sheet .lute-prefix {
+  font:
+    bold 19px Georgia,
+    serif;
+}
+.lute-sheet .lute-held {
+  opacity: 0.68;
+}
+.lute-sheet .lute-paper {
+  fill: var(--paper);
+}
+.lute-sheet .lute-meter {
+  font:
+    bold 18px Georgia,
+    serif;
+}
+.lute-sheet .lute-number,
+.lute-sheet .lute-small {
+  font: 13px system-ui;
+  fill: #697168;
+}
+.lute-sheet .lute-rest,
+.lute-sheet .lute-cue,
+.lute-sheet .lute-ornament {
+  font: 12px system-ui;
+  fill: var(--muted);
+}
+.lute-sheet .lute-ornament {
+  font:
+    italic 14px Georgia,
+    serif;
+}
+.lute-sheet .lute-lh,
+.lute-sheet .lute-rh {
+  paint-order: stroke;
+  stroke: var(--paper);
+  stroke-linejoin: round;
+  stroke-width: 4px;
+}
+.lute-sheet .lute-lh {
+  font: 600 13px system-ui;
+  fill: var(--rust);
+}
+.lute-sheet .lute-rh {
+  font:
+    italic 17px Georgia,
+    serif;
+  fill: var(--sea);
+}
+.lute-sheet .lute-hit {
+  fill: transparent;
+  pointer-events: all;
+}
+.lute-sheet .lute-changed .lute-hit {
+  fill: #eda93523;
+}
+.lute-sheet .lute-moved .lute-letter {
+  stroke: var(--rust);
+}
+.lute-sheet .vellum-score-event:is(:hover, :focus-visible) .lute-hit {
+  fill: #27736310;
+}
+.lute-sheet .vellum-score-event.score-selected .lute-hit {
+  fill: #498b7933;
+  stroke: #287769;
+  stroke-width: 1.4;
+}
+.lute-reader .artifact-preview-content .lute-sheet .vellum-selectable-event {
+  filter: none;
+}
+.lute-sheet .vellum-score-event.playback-active .lute-hit {
+  fill: #388acf23;
+}
+.lute-reader .lute-sheet .score-playhead {
+  stroke-width: 1.7;
+}
+.lute-reader .artifact-preview-header {
+  position: absolute;
+  display: flex;
+  z-index: 4;
+  align-items: stretch;
+  justify-content: flex-start;
+  flex-flow: column nowrap;
+  inset: 0 0 0 auto;
+  box-sizing: border-box;
+  overflow: auto;
+  overscroll-behavior: contain;
+  width: min(100%, 32rem);
+  background: #fafaf6;
+  border-left: 1px solid #d2d4cb;
+  box-shadow: -6px 0 20px #263b3021;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.lute-reader .artifact-preview-header > * {
+  flex: 0 0 auto;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.lute-reader .artifact-preview-header :is(input, select, code) {
+  max-width: 100%;
+}
+.lute-reader .artifact-preview-header .lute-hide-inspector {
+  position: sticky;
+  top: 0;
+  align-self: end;
+  z-index: 2;
+}
+.lute-reader .lute-debug {
+  display: flex;
+  gap: 8px;
+}
+.lute-reader .lute-transport {
+  padding: 7px 4%;
+  gap: 12px;
+  background: #fbfaf7;
+  border-top: 1px solid #cecec6;
+  max-height: 45vh;
+  overflow: auto;
+}
+.lute-reader .lute-transport .audio-preview-controls {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex: 1 1 auto;
+  margin: 0;
+}
+.lute-reader .lute-transport [data-audio-progress] {
+  flex: 1;
+  min-width: 5em;
+}
+.lute-reader .lute-transport [data-mix] {
+  order: 1;
+}
+.lute-reader .lute-transport [data-audio-occurrence] {
+  min-width: 0;
+}
+.lute-reader
+  .lute-transport:not(.expanded)
+  :is(.audio-practice-controls, .playback-part-mixer, [data-audio-occurrence]) {
+  display: none;
+}
+.lute-reader .lute-transport.expanded :is(.audio-practice-controls, .playback-part-mixer) {
+  flex-basis: 100%;
+}
+.lute-reader .audio-transport strong {
+  display: none;
+}
+@container (width < 880px) {
+  .lute-nav,
+  .lute-tools-row,
+  .lute-layers,
+  .lute-reader .audio-transport,
+  .lute-reader .lute-transport {
+    gap: 6px;
+  }
+  .lute-nav {
+    padding: 6px 2%;
+  }
+  .lute-reader .lute-nav button,
+  .lute-reader .audio-transport button {
+    padding: 5px 6px;
+  }
+  .lute-nav .lute-tools {
+    order: 1;
+  }
+  .lute-toolbar,
+  .lute-reader .lute-transport,
+  .lute-legend {
+    font-size: 12px;
+  }
+  .lute-tools-row {
+    margin: 7px 2%;
+  }
+  .lute-intro,
+  .lute-diapasons {
+    text-align: left;
+  }
+  .lute-comparison {
+    padding: 8px 2%;
+  }
+  .lute-comparison:has(.lute-shapes) .lute-difference:has([data-review][hidden]) {
+    float: none;
+  }
+  .lute-reader .lute-shape-head button {
+    padding: 4px 6px;
+  }
+  .lute-reader .lute-shape-head {
+    gap: 5px;
+  }
+  .lute-reader .lute-difference [data-change-detail] {
+    display: none;
+  }
+  .lute-reader .lute-difference {
+    gap: 5px;
+  }
+  .lute-reader .lute-difference b {
+    font-size: 13px;
+  }
+  .lute-intro {
+    padding-top: 10px;
+    gap: 5px;
+  }
+  .lute-diapasons strong {
+    font-size: 16px;
+    display: inline-block;
+    margin-left: 5px;
+  }
+  .lute-reader [data-tuning] {
+    text-wrap: balance;
+  }
+  .lute-reader .lute-diapasons,
+  .lute-reader [data-tuning] {
+    font-size: 12px;
+  }
+  .lute-reader .artifact-preview-viewport {
+    padding-inline: 2%;
+  }
+  .lute-reader .lute-transport .audio-preview-controls {
+    gap: 5px;
+  }
+}
+@media (width < 880px) {
+  #app:has(.lute-reader.with-chat) {
+    grid-template-columns: 100%;
+  }
+  #app:has(.lute-reader.with-chat) > :is(chat-panel, pi-chat-panel) {
+    position: fixed;
+    inset: 0 0 3rem 0;
+    height: auto !important;
+    z-index: 42;
+    background: white;
+  }
+  .lute-reader.with-chat button[data-chat] {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 3rem;
+    z-index: 44;
+    background: #163c38;
+    color: white;
+  }
+}

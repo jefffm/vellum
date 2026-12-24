@@ -4,6 +4,13 @@ import { assertAuthorityPathRuntime } from "./lib/authority-path-runtime.js";
 const Pitch = Type.String({ minLength: 1 });
 const InstrumentId = Type.String({ minLength: 1 });
 
+export const OrnamentSchema = Type.Union([
+  Type.Literal("trill"),
+  Type.Literal("mordent"),
+  Type.Literal("turn"),
+  Type.Literal("prall"),
+]);
+
 export const TabPositionSchema = Type.Object({
   course: Type.Integer({ minimum: 1 }),
   fret: Type.Integer({ minimum: 0 }),

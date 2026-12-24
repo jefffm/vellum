@@ -106,11 +106,13 @@ export function createArrangementRestoreRoute(store = new WorkspaceStore()): Req
               )
             )
           : undefined;
+      if (luteParams) luteParams.title ||= workspace.title;
       response.json({
         ok: true,
         data: {
           compiled: {
             luteParams,
+            luteHands: luteParams ? engrave(luteParams).fingering : undefined,
             source: text("lilypond"),
             svg,
             artifactPolicyVersion: generatedArtifactSecurity.policyVersion,
@@ -157,12 +159,14 @@ export function createArrangementCompileRoute(
             arrangement.targetConfiguration.instrumentId === "baroque-lute-13"
               ? arrangementToEngraveParams(arrangement, score)
               : undefined;
+          if (luteParams) luteParams.title ||= store.get(workspaceId).title;
+          const lute = luteParams && engrave(luteParams);
           const source = arrangement.targetConfiguration.notationLayouts.includes("continuo-score")
             ? continuoArrangementToLilyPond(arrangement, score)
             : arrangement.targetConfiguration.instrumentId === "renaissance-lute-6" &&
                 arrangement.events.some((event) => event.role === "source_voice")
               ? imitativeArrangementToLilyPond(arrangement, score)
-              : engrave(luteParams ?? arrangementToEngraveParams(arrangement, score)).source;
+              : (lute ?? engrave(arrangementToEngraveParams(arrangement, score))).source;
           const compiled = await compileLilyPond({ source, format: "both" }, runner, 60_000);
           const deliverables = [
             persistDeliverable(store, workspaceId, arrangement, {
@@ -203,7 +207,10 @@ export function createArrangementCompileRoute(
                 ]
               : []),
           ];
-          response.json({ ok: true, data: { ...compiled, source, deliverables, luteParams } });
+          response.json({
+            ok: true,
+            data: { ...compiled, source, deliverables, luteParams, luteHands: lute?.fingering },
+          });
         }
       );
     } catch (error) {

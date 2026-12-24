@@ -36,7 +36,9 @@ import { planLuteFingering, FingeringError } from "../../lib/lute-phrase.js";
 import { applyLuteMarks } from "./lute-marks.js";
 import type { Voicing } from "../../types.js";
 import { InstrumentModel } from "../../lib/instrument-model.js";
+import { baroqueLuteInstanceForDigest } from "../../lib/instrument-instance.js";
 import {
+  escapeLilyPondString,
   type LyFile,
   type LyIndicator,
   type LyLeaf,
@@ -54,7 +56,12 @@ import {
 import { parseTimeSignature, validateKeySignature } from "../../lib/music-utils.js";
 import { loadProfile } from "../profiles.js";
 import { parsePitch, scientificToLilyPond } from "../../lib/pitch.js";
-import { buildLeadingIndicators, dispatchTemplate } from "./template-strategies.js";
+import {
+  buildLeadingIndicators,
+  dispatchTemplate,
+  eventIdentityIndicators,
+  tupletIndicators,
+} from "./template-strategies.js";
 export { buildTabStaffWithBlock, eventsToRhythmLeaves } from "./template-strategies.js";
 
 // === Error types ===
@@ -148,19 +155,19 @@ export function resolveInstrument(params: EngraveParams): ResolvedInstrument {
 
 function loadInstrumentModel(params: EngraveParams): InstrumentModel {
   const profile = loadProfile(params.instrument);
-  // Existing arrangement instances have open-only basses. A player-specific
-  // extension of the fingerboard must not change their stored course choices.
-  if (
-    params.instrument === "baroque-lute-13" &&
-    params.instrument_instance_digest &&
-    profile.diapason_start
-  ) {
-    const stopped = profile.diapason_start - 1;
-    return InstrumentModel.fromProfile({
-      ...profile,
-      fretted_courses: stopped,
-      open_courses: profile.courses && profile.courses - stopped,
-    });
+  if (params.instrument === "baroque-lute-13" && params.instrument_instance_digest) {
+    try {
+      const instance = baroqueLuteInstanceForDigest(
+        params.instrument_configuration ?? params.diapason_scheme ?? "d_minor",
+        params.instrument_instance_digest
+      );
+      return InstrumentModel.fromProfile(profile, instance);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new EngraveValidationError(message, [
+        { bar: 0, field: "instrument_instance_digest", message },
+      ]);
+    }
   }
   return InstrumentModel.fromProfile(profile);
 }
@@ -180,6 +187,10 @@ export function validateEvents(
   const errors: ValidationDetail[] = [];
   const warnings: string[] = [];
   const maxStretch = model.maxStretch();
+
+  if (!lute && (params.course_13_sign !== undefined || params.lute_layers !== undefined)) {
+    errors.push({ bar: 0, message: "Lute print options require baroque-lute-13." });
+  }
 
   if (!lute && params.placement !== undefined) {
     errors.push({
@@ -564,23 +575,6 @@ export function eventsToLeaves(
   return leaves;
 }
 
-function eventIdentityIndicators(event: EngraveMusicEvent): LyIndicator[] {
-  if (!event.event_id) return [];
-  const attributes = [
-    `(class . "vellum-score-event")`,
-    `(data-arrangement-event-id . "${escapeLilyPondString(event.event_id)}")`,
-    ...(event.measure_id
-      ? [`(data-measure-id . "${escapeLilyPondString(event.measure_id)}")`]
-      : []),
-  ].join(" ");
-  const override = (grob: "NoteHead" | "TabNoteHead" | "Rest") => ({
-    kind: "literal" as const,
-    text: `\\once \\override ${grob}.output-attributes = #'(${attributes})`,
-    site: "before" as const,
-  });
-  return [override("NoteHead"), override("TabNoteHead"), override("Rest")];
-}
-
 /**
  * Resolve a single event to a LyLeaf with the given pre-indicators.
  */
@@ -590,18 +584,7 @@ function resolveEvent(
   indicators: LyIndicator[],
   courses?: number[]
 ): LyLeaf {
-  const rhythmicIndicators: LyIndicator[] = [
-    ...(event.tuplet_start
-      ? [
-          {
-            kind: "literal" as const,
-            text: `\\tuplet ${event.tuplet_start.actual_notes}/${event.tuplet_start.normal_notes} {`,
-            site: "before" as const,
-          },
-        ]
-      : []),
-    ...(event.tuplet_end ? [{ kind: "literal" as const, text: "}", site: "after" as const }] : []),
-  ];
+  const rhythmicIndicators = tupletIndicators(event);
   indicators = [
     ...rhythmicIndicators.filter((item) => item.kind === "literal" && item.site === "before"),
     ...(event.stem_direction
@@ -646,6 +629,7 @@ function resolveEvent(
 
     const afterIndicators: LyIndicator[] = [];
     if (event.tie) afterIndicators.push({ kind: "tie" });
+    if (event.ornament) afterIndicators.push({ kind: "ornament", name: event.ornament });
 
     return lyChord(pitches, event.duration, [
       ...indicators,
@@ -769,10 +753,6 @@ function describeMissingAlfabetoMatch(event: AnyAlfabetoEvent): string {
   return `No authorized alfabeto match found for ${target}${letter}`;
 }
 
-function escapeLilyPondString(value: string): string {
-  return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
-}
-
 function noteIndicators(event: PositionNote | PitchNote): LyIndicator[] {
   const indicators: LyIndicator[] = [];
 
@@ -833,7 +813,9 @@ export function engrave(params: EngraveParams): EngraveResult {
   // Step 3: Resolve pitches → LyLeaf[]
   const courses = fingering?.map((event) => event.notes.map((note) => note.course));
   const musicLeaves = eventsToLeaves(params.bars, params, model, courses);
-  if (fingering) applyLuteMarks(musicLeaves, fingering, params.fingering ?? "clean");
+  if (fingering) {
+    applyLuteMarks(musicLeaves, fingering, params.fingering ?? "clean", params.lute_layers);
+  }
   const notationVoiceLeaves = params.notation_voices?.map((voice) => ({
     id: voice.id,
     leaves: eventsToLeaves(voice.bars, params, model),
@@ -905,16 +887,29 @@ function buildLyFile(
 
   if (params.title) header.title = params.title;
   if (params.composer) header.composer = params.composer;
-  if (params.instrument_instance_digest) {
+  const lute = params.instrument === "baroque-lute-13";
+  if (lute) {
+    header.title = params.title?.trim() || "13-course baroque lute";
+    const pitches = (courses: number[]) =>
+      courses
+        .map((course) => model.soundingPitch(course, 0).replace("b", "♭").replace("#", "♯"))
+        .join("  ");
+    header.subtitle = `1–6   ${pitches([1, 2, 3, 4, 5, 6])}       ·       7–13   ${pitches([7, 8, 9, 10, 11, 12, 13])}`;
+    const instance = model.exactInstance();
+    if (instance) {
+      header.pdfsubject = `${instance.tuningState.variant} configuration · instrument instance ${instance.contentDigest}`;
+    }
+  } else if (params.instrument_instance_digest) {
     const configuration = params.stringing
       ? `${params.stringing} stringing`
       : `${params.instrument_configuration ?? "exact"} configuration`;
     header.subtitle = `${configuration} · instrument instance ${params.instrument_instance_digest.slice(0, 12)}`;
   }
 
-  const diapasonTuning = params.diapason_scheme
-    ? lilyPondDiapasonTuning(model.diapasonPitches())
-    : undefined;
+  const diapasonTuning =
+    params.diapason_scheme || model.exactInstance()
+      ? lilyPondDiapasonTuning(model.diapasonPitches())
+      : undefined;
   const templateResult = dispatchTemplate(
     templateId,
     musicLeaves,
@@ -925,6 +920,16 @@ function buildLyFile(
   );
   const scoreChildren = templateResult.scoreChildren;
   const variables = templateResult.variables ?? [];
+  if (lute) {
+    const sign =
+      params.course_13_sign ?? model.exactInstance()?.courses[12]?.notationIdentity ?? "13";
+    if (sign !== "13" && sign !== "?" && sign !== "6") {
+      throw new EngraveValidationError("Invalid course 13 sign", [
+        { bar: 0, field: "course_13_sign", message: "Choose 13, ? or 6." },
+      ]);
+    }
+    variables.unshift({ name: vars.tabFormat, body: `#(lute-format "${sign}")`, braces: false });
+  }
   const templateWarnings = templateResult.warnings ?? [];
 
   const file: LyFile = {

@@ -1,4 +1,4 @@
-import type { EngraveMusicEvent, EngraveParams } from "./engrave-schema.js";
+import type { EngraveMusicEvent, EngraveParams, PositionNote } from "./engrave-schema.js";
 import { assertAuthorityPathRuntime } from "./authority-path-runtime.js";
 import type {
   ArrangementEvent,
@@ -15,6 +15,14 @@ export function arrangementToEngraveParams(
   assertAuthorityPathRuntime("authority.compiler.editorial-layout", "production");
   const standardNotation =
     arrangement.targetConfiguration.notationLayouts.includes("standard-notation");
+  // A shared attack may include a marked bass or inner voice. Resolve the
+  // melody by source lineage, independently of pitch and course order.
+  const ornaments = new Map<string, PositionNote["ornament"]>();
+  if (arrangement.targetConfiguration.instrumentId === "baroque-lute-13") {
+    for (const source of sourceScore.events) {
+      if (source.type === "note" && source.ornament) ornaments.set(source.id, source.ornament);
+    }
+  }
   const eventsByMeasure = new Map<string, ArrangementEvent[]>();
   for (const event of arrangement.events) {
     const events = eventsByMeasure.get(event.measureId) ?? [];
@@ -26,7 +34,16 @@ export function arrangementToEngraveParams(
     const events = (eventsByMeasure.get(measure.id) ?? [])
       .slice()
       .sort((left, right) => compareOnset(left.onset, right.onset))
-      .map((event) => toEngraveEvent(event, standardNotation, sourceScore));
+      .map((event) =>
+        toEngraveEvent(
+          event,
+          standardNotation,
+          sourceScore,
+          event.principalVoiceSourceEventId
+            ? ornaments.get(event.principalVoiceSourceEventId)
+            : undefined
+        )
+      );
     if (events.length === 0) {
       throw new Error(`Arrangement has no events for source measure ${measure.id}`);
     }
@@ -165,7 +182,8 @@ export function rationalToLilyDuration(duration: Rational): string {
 function toEngraveEvent(
   event: ArrangementEvent,
   standardNotation: boolean,
-  sourceScore: NormalizedScore
+  sourceScore: NormalizedScore,
+  ornament?: PositionNote["ornament"]
 ): EngraveMusicEvent {
   const sourceEvent = sourceScore.events.find((candidate) =>
     event.sourceEventIds.includes(candidate.id)
@@ -231,15 +249,23 @@ function toEngraveEvent(
       duration,
       ...identity,
       ...tie,
+      ...(ornament ? { ornament } : {}),
     };
   }
+  const melody = ornament
+    ? event.voiceConstituents?.find(
+        (voice) => voice.sourceEventId === event.principalVoiceSourceEventId
+      )?.position
+    : undefined;
   return {
     type: "chord",
+    ...(ornament ? { ornament } : {}),
     duration,
     positions: event.positions.map((position) => ({
       input: "position" as const,
       course: position.course,
       fret: position.fret,
+      ...(position.course === melody?.course ? { role: "melody" as const } : {}),
     })),
     ...identity,
     ...tie,

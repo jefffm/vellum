@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { assertAuthorityPathRuntime } from "../../lib/authority-path-runtime.js";
-import { auditFaithfulPrincipalVoice } from "../../lib/baroque-guitar-arranger.js";
+import {
+  auditFaithfulPrincipalVoice,
+  planBaroqueLuteGesture,
+} from "../../lib/baroque-guitar-arranger.js";
 import { auditContinuo } from "../../lib/continuo-arranger.js";
 import { auditImitative } from "../../lib/imitative-arranger.js";
 import { InstrumentModel } from "../../lib/instrument-model.js";
@@ -8,6 +11,7 @@ import { applyPreservationPolicy } from "../../lib/preservation-policy.js";
 import { buildCompleteTransformationReport } from "../../lib/transformation-report.js";
 import type {
   ArrangementEvent,
+  ArrangementPosition,
   CommitmentConflict,
   EditorialCommitment,
   FamilyCommitment,
@@ -654,39 +658,8 @@ export class LineageService {
         409
       );
     }
-    if (edits.length === 0)
-      throw new ApiRouteError("An Edit Batch requires at least one edit", 400);
     const original = this.store.getArrangementScore(workspaceId, arrangementScoreId);
-    const changes = edits.map((edit) => {
-      const event = original.events.find((candidate) => candidate.id === edit.eventId);
-      if (!event) throw new ApiRouteError(`Arrangement event not found: ${edit.eventId}`, 404);
-      const changed = [edit.patch.pitches, edit.patch.duration, edit.patch.positions].filter(
-        (value) => value !== undefined
-      );
-      if (changed.length !== 1) {
-        throw new ApiRouteError(
-          "Each Edit Batch item must change exactly one semantic dimension",
-          400
-        );
-      }
-      return {
-        event,
-        patch: edit.patch,
-        dimension: editDimension(event, edit.patch),
-      };
-    });
-    const editKeys = changes.map(({ event, dimension }) => `${event.id}:${dimension}`);
-    if (new Set(editKeys).size !== editKeys.length) {
-      throw new ApiRouteError(
-        "An Edit Batch cannot change the same event dimension more than once",
-        400
-      );
-    }
-    const editedEvents = original.events.map((event) =>
-      changes
-        .filter((change) => change.event.id === event.id)
-        .reduce((current, change) => ({ ...current, ...change.patch }), event)
-    );
+    const editedEvents = validation.previewEvents;
     const search = this.store.getArrangementSearch(workspaceId, original.arrangementSearchId!);
     const source = this.store.getNormalizedScore(workspaceId, search.normalizedScoreId);
     const analysis = this.store.getAnalysisRecord(workspaceId, original.analysisRecordId);
@@ -717,7 +690,7 @@ export class LineageService {
     const branchId = `branch.${this.createId()}`;
     const branch = {
       id: branchId,
-      label: `Owner Edit Batch · ${changes.length} change${changes.length === 1 ? "" : "s"}`,
+      label: `Owner Edit Batch · ${edits.length} change${edits.length === 1 ? "" : "s"}`,
       rationale,
       rootInputVersions: [
         {
@@ -759,7 +732,7 @@ export class LineageService {
       throw new ApiRouteError("An Edit Batch requires at least one edit", 400);
     const original = this.store.getArrangementScore(workspaceId, arrangementScoreId);
     const changes = validateEditShape(original.events, edits);
-    const editedEvents = applyEventEdits(original.events, changes);
+    let editedEvents = applyEventEdits(original.events, changes);
     const search = this.store.getArrangementSearch(workspaceId, original.arrangementSearchId!);
     const source = this.store.getNormalizedScore(workspaceId, search.normalizedScoreId);
     const analysis = this.store.getAnalysisRecord(workspaceId, original.analysisRecordId);
@@ -769,6 +742,11 @@ export class LineageService {
     );
     const findings = collectInstrumentFindings(model, editedEvents);
     if (!findings.some((finding) => finding.severity === "hard")) {
+      if (model.exactInstance()?.profileId === "baroque-lute-13") {
+        editedEvents = editedEvents.map((event, index) =>
+          refreshLuteCourseEdit(original.events[index]!, event, model)
+        );
+      }
       const faithfulAudit =
         analysis.texture === "continuo"
           ? auditContinuo(source, analysis, editedEvents)
@@ -1060,6 +1038,43 @@ function applyEventEdits(
       .filter((change) => change.event.id === event.id)
       .reduce((current, change) => ({ ...current, ...change.patch }), event)
   );
+}
+
+function refreshLuteCourseEdit(
+  original: ArrangementEvent,
+  edited: ArrangementEvent,
+  model: InstrumentModel
+): ArrangementEvent {
+  if (
+    !original.baroqueLuteGesture ||
+    original.positions === edited.positions ||
+    original.positions.length !== edited.positions.length
+  )
+    return edited;
+
+  // Keep unchanged unisons on their own courses before matching moved voices.
+  // Count notated pitches, since a paired course can move to a single string.
+  const remaining = edited.positions.slice();
+  const byOriginalCourse = new Map<number, ArrangementPosition>();
+  for (const sameCourse of [true, false]) {
+    for (const { course, pitch } of original.positions) {
+      if (byOriginalCourse.has(course)) continue;
+      const index = remaining.findIndex(
+        (p) => p.pitch === pitch && (!sameCourse || p.course === course)
+      );
+      if (index >= 0) byOriginalCourse.set(course, remaining.splice(index, 1)[0]!);
+    }
+  }
+  if (remaining.length) return edited;
+
+  return {
+    ...edited,
+    baroqueLuteGesture: planBaroqueLuteGesture(edited.positions, model),
+    voiceConstituents: edited.voiceConstituents?.map((voice) => ({
+      ...voice,
+      position: byOriginalCourse.get(voice.position.course) ?? voice.position,
+    })),
+  };
 }
 
 function collectInstrumentFindings(

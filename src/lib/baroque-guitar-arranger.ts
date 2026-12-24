@@ -76,6 +76,7 @@ type PhraseState = {
   occupiedCourses: number[];
   technique: string;
   transitions: PhraseSearchEvidence["transitions"];
+  bassStops: number;
   cost: number;
 };
 
@@ -934,7 +935,7 @@ export function auditBaroqueGuitarIdiom(
   return [...new Set(failures)];
 }
 
-function planBaroqueLuteGesture(
+export function planBaroqueLuteGesture(
   positions: readonly ArrangementPosition[],
   model: InstrumentModel
 ): BaroqueLuteGesture | undefined {
@@ -1180,6 +1181,7 @@ function buildHistoricalPluckedPhraseCandidate(
       occupiedCourses: [],
       technique,
       transitions: [],
+      bassStops: 0,
       cost: 0,
     },
   ];
@@ -1270,9 +1272,11 @@ function buildHistoricalPluckedPhraseCandidate(
       .sort((left, right) =>
         strategy === "source-coverage"
           ? right.sourcePitchClassCoverage - left.sourcePitchClassCoverage ||
+            bassStops(left) - bassStops(right) ||
             right.openStringCount - left.openStringCount ||
             left.averageFret - right.averageFret
-          : left.averageFret - right.averageFret ||
+          : bassStops(left) - bassStops(right) ||
+            left.averageFret - right.averageFret ||
             right.sourcePitchClassCoverage - left.sourcePitchClassCoverage ||
             right.openStringCount - left.openStringCount
       )
@@ -1463,6 +1467,7 @@ function buildHistoricalPluckedPhraseCandidate(
           occupiedCourses: positions.map((position) => position.course),
           technique: eventTechnique,
           transitions: [...state.transitions, transition],
+          bassStops: state.bassStops + bassStops(choice),
           cost: state.cost + phraseChoiceCost(choice, transition, strategy, state.positions),
         });
       }
@@ -1475,10 +1480,7 @@ function buildHistoricalPluckedPhraseCandidate(
       );
     }
     frontier = deduplicatePhraseStates(successors)
-      .sort(
-        (left, right) =>
-          left.cost - right.cost || phraseStateKey(left).localeCompare(phraseStateKey(right))
-      )
+      .sort(comparePhraseStates)
       .slice(0, effectiveFrontierWidth);
   }
 
@@ -1495,10 +1497,7 @@ function buildHistoricalPluckedPhraseCandidate(
       limits.maximumExpandedStates
     );
   }
-  const selected = idiomaticFrontier.sort(
-    (left, right) =>
-      left.cost - right.cost || phraseStateKey(left).localeCompare(phraseStateKey(right))
-  )[0]!;
+  const selected = idiomaticFrontier.sort(comparePhraseStates)[0]!;
   const referenceComparison = baroqueGuitar
     ? undefined
     : compareWithEventLocalFirstFit(
@@ -1575,7 +1574,7 @@ function buildHistoricalPluckedPhraseCandidate(
           ? {
               luteTechniqueEvidence: {
                 stoppedCourseCount: instance.courses.filter((course) => course.stopped).length,
-                diapasonCount: instance.courses.filter((course) => !course.stopped).length,
+                diapasonCount: model.diapasonPitches().size,
                 rightHandBassAccess: "represented" as const,
                 bassPreparation: "represented" as const,
                 resonance: "represented" as const,
@@ -1636,7 +1635,7 @@ function physicalMotionSummary(events: ArrangementEvent[]): {
     totalMotion += transitionCost(event.positions, previous) + handShift;
     const previousCourses = new Set(previous.map((position) => position.course));
     diapasonPreparations += event.positions.filter(
-      (position) => position.quality === "diapason" && !previousCourses.has(position.course)
+      (position) => isBassCourse(position) && !previousCourses.has(position.course)
     ).length;
     previous = event.positions;
   }
@@ -1847,7 +1846,7 @@ function buildPhraseTransition(
     ? Math.abs(state.principalPosition.course - principalTo.course)
     : 0;
   const diapasonCourses = positions
-    .filter((position) => position.quality === "diapason")
+    .filter(isBassCourse)
     .map((position) => position.course)
     .sort((left, right) => left - right);
   const priorDiapasons = state.positions
@@ -1994,12 +1993,30 @@ function fingerOccupationIsPossible(
   return true;
 }
 
+function isBassCourse(position: ArrangementPosition): boolean {
+  return position.quality === "diapason" || position.quality === "fretted_diapason";
+}
+
+function bassStops(choice: VoicingChoice): number {
+  return choice.positions.filter((position) => position.quality === "fretted_diapason").length;
+}
+
+// Required voices and feasible grips have already been checked. Compare
+// stopped basses before motion, without banning a necessary chromatic stop.
+function comparePhraseStates(left: PhraseState, right: PhraseState): number {
+  return (
+    left.bassStops - right.bassStops ||
+    left.cost - right.cost ||
+    phraseStateKey(left).localeCompare(phraseStateKey(right))
+  );
+}
+
 function deduplicatePhraseStates(states: PhraseState[]): PhraseState[] {
   const byKey = new Map<string, PhraseState>();
   for (const state of states) {
     const key = phraseStateKey(state);
     const prior = byKey.get(key);
-    if (!prior || state.cost < prior.cost) byKey.set(key, state);
+    if (!prior || comparePhraseStates(state, prior) < 0) byKey.set(key, state);
   }
   return [...byKey.values()];
 }
@@ -2133,9 +2150,11 @@ function buildCandidateEvents(
     const ranked = choices.sort((left, right) =>
       strategy === "source-coverage"
         ? right.sourcePitchClassCoverage - left.sourcePitchClassCoverage ||
+          bassStops(left) - bassStops(right) ||
           right.openStringCount - left.openStringCount ||
           left.averageFret - right.averageFret
-        : transitionCost(left.positions, previousPositions) -
+        : bassStops(left) - bassStops(right) ||
+          transitionCost(left.positions, previousPositions) -
             transitionCost(right.positions, previousPositions) ||
           right.sourcePitchClassCoverage - left.sourcePitchClassCoverage
     );

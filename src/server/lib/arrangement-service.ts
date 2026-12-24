@@ -40,6 +40,7 @@ import type {
 import {
   createBaroqueGuitarInstance,
   createBaroqueLuteInstance,
+  baroqueLuteInstanceForDigest,
   createClassicalGuitarInstance,
   assertInstrumentInstanceIdentity,
   type BaroqueGuitarStringing,
@@ -239,19 +240,13 @@ export class ArrangementService {
       if (!isBaroqueLuteBassTuning(bassTuning)) {
         throw new ApiRouteError(`Unsupported baroque-lute bass tuning: ${bassTuning}`, 400);
       }
-      const exactInstance = createBaroqueLuteInstance(bassTuning);
-      if (
-        targetConfiguration.instrumentInstance &&
-        targetConfiguration.instrumentInstance.contentDigest !== exactInstance.contentDigest
-      ) {
-        throw new ApiRouteError(
-          "Target bass tuning and exact Instrument Instance configuration do not match",
-          409
-        );
-      }
       if (targetConfiguration.instrumentInstance) {
         try {
           assertInstrumentInstanceIdentity(targetConfiguration.instrumentInstance);
+          baroqueLuteInstanceForDigest(
+            bassTuning,
+            targetConfiguration.instrumentInstance.contentDigest
+          );
         } catch (error) {
           throw new ApiRouteError((error as Error).message, 409);
         }
@@ -259,7 +254,7 @@ export class ArrangementService {
         targetConfiguration = {
           ...targetConfiguration,
           tuningId: bassTuning,
-          instrumentInstance: exactInstance,
+          instrumentInstance: createBaroqueLuteInstance(bassTuning),
         };
         workspace = this.store.updateBrief(workspaceId, {
           ...workspace.brief,

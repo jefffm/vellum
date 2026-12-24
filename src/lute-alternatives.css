@@ -1,0 +1,122 @@
+.lute-alternatives {
+  --neck-teal: #155b54;
+  --neck-ink: #263a36;
+  min-width: 0;
+  color: #53635e;
+  font:
+    13px/1.45 system-ui,
+    sans-serif;
+}
+.lute-alternatives > p {
+  margin: 0 0 9px;
+}
+.lute-shapes {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  overflow-x: auto;
+  padding: 3px 3px 8px;
+}
+.lute-shapes .lute-shape {
+  box-sizing: border-box;
+  flex: 0 0 min(248px, 100%);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  white-space: normal;
+  background: #fffef9;
+  border: 1px solid #cccec4;
+  border-radius: 7px;
+  color: var(--neck-ink);
+  font: inherit;
+  padding: 10px 13px;
+  cursor: pointer;
+}
+.lute-shapes .lute-shape:hover {
+  border-color: var(--neck-teal);
+}
+.lute-shapes .lute-shape:focus-visible {
+  outline: 2px solid #c88d37;
+  outline-offset: 1px;
+}
+.lute-shapes .lute-shape[aria-pressed="true"] {
+  background: #edf5ef;
+  border-color: var(--neck-teal);
+  box-shadow: inset 0 0 0 1px var(--neck-teal);
+}
+.lute-shape > strong {
+  color: var(--neck-teal);
+  font:
+    17px/1.2 Georgia,
+    serif;
+}
+.lute-shape[aria-pressed="true"] > strong::after {
+  content: "✓";
+  float: right;
+  font: 600 14px system-ui;
+}
+.lute-neck {
+  display: grid;
+  grid-template-columns: repeat(calc(var(--courses) + 1), minmax(0, 1fr));
+  grid-auto-rows: 15px;
+  margin: 9px 0;
+  text-align: center;
+  font:
+    10px/15px system-ui,
+    sans-serif;
+  color: #586760;
+}
+.lute-string {
+  justify-self: center;
+  border-left: 1px solid #aaa99a;
+}
+.lute-string.lute-bass {
+  border-color: #c2b49e;
+  border-left-style: dashed;
+}
+.lute-wire {
+  border-bottom: 1px solid #cfcfc3;
+}
+.lute-wire.lute-nut {
+  border-bottom: 2px solid #716f61;
+}
+.lute-stop,
+.lute-open {
+  z-index: 1;
+  box-sizing: border-box;
+  place-self: center;
+  border-radius: 50%;
+  height: 14px;
+  width: 14px;
+  background: var(--neck-teal);
+  font: 650 10px/14px system-ui;
+  color: white;
+}
+.lute-open {
+  background: #fffef9;
+  border: 2px solid var(--neck-teal);
+  width: 11px;
+  height: 11px;
+}
+.lute-shape .lute-positions {
+  font-size: 12px;
+  white-space: pre-wrap;
+  padding: 0 0 7px;
+  margin-bottom: auto;
+  color: var(--neck-teal);
+}
+.lute-effect {
+  display: flex;
+  justify-content: space-between;
+  text-align: right;
+  border-top: 1px solid #d6dcd2;
+  padding: 4px 0;
+  gap: 6px;
+  font-size: 12px;
+}
+.lute-effect > span {
+  white-space: nowrap;
+  color: #59645b;
+}

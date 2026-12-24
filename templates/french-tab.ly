@@ -3,7 +3,7 @@
 
 % ============================================
 % French Letter Tablature Template
-% Uses fret-letter-tablature-format via luteTabFormat.
+% Uses the same rhythm and bass layout as generated arrangements.
 % 13-Course Baroque Lute, d-minor accord
 % ============================================
 
@@ -18,27 +18,21 @@ music = { a4 d' f a, }
       \override StaffSymbol.line-count = 0
       \remove "Time_signature_engraver"
       \remove "Clef_engraver"
-      \autoBeamOff
-    } \rhythm
+      \luteRhythmStaff
+    } {
+      \new Voice \with { \remove "Note_performer" } {
+        \autoBeamOff \rhythm
+      }
+    }
 
-    % Staff 2: French letter tablature
+    % Staff 2: French letter tablature supplies the sounding pitches.
     \new TabStaff \with {
       tablatureFormat = \luteTabFormat
       stringTunings = \luteStringTunings
       additionalBassStrings = \luteDiapasons
-    } \music
-
-    % Staff 3: Hidden pitch staff for MIDI output
-    \new Staff \with {
-      \remove "Staff_symbol_engraver"
-      \remove "Clef_engraver"
-      \remove "Time_signature_engraver"
-      \override NoteHead.transparent = ##t
-      \override Rest.transparent = ##t
-      \override Stem.transparent = ##t
-      \override Dots.transparent = ##t
-      \override Beam.transparent = ##t
-    } \music
+      tabStaffLineLayoutFunction = \luteLineLayout
+      \luteFrenchStaff
+    } { \music \luteEnd }
   >>
   \layout { }
   \midi { \tempo 4 = 72 }

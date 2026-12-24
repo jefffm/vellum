@@ -45,14 +45,10 @@ export class InstrumentModel {
           })
         );
         for (const fret of frets) {
-          positions.push({
-            course: course.course,
-            fret,
-            quality: course.stopped ? qualityForFret(fret) : "diapason",
-          });
+          positions.push(this.tabPosition(course.course, fret));
         }
       }
-      return positions.sort((a, b) => a.course - b.course || a.fret - b.fret);
+      return positions.sort(preferOpenBasses);
     }
 
     for (const tuning of this.tuningEntries()) {
@@ -64,11 +60,7 @@ export class InstrumentModel {
       positions.push(this.tabPosition(course, fret));
     }
 
-    return positions.sort(
-      (a, b) =>
-        Number(a.quality === "fretted_diapason") - Number(b.quality === "fretted_diapason") ||
-        a.course - b.course
-    );
+    return positions.sort(preferOpenBasses);
   }
 
   pitchAtPosition(course: number, fret: number): string {
@@ -91,7 +83,7 @@ export class InstrumentModel {
   }
 
   isDiapason(course: number): boolean {
-    if (this.instance) return !this.isFretted(course);
+    if (this.instance && this.profile.diapason_start === undefined) return !this.isFretted(course);
     this.assertValidCourse(course);
     // The retunable basses can extend onto the fingerboard.
     return course >= (this.profile.diapason_start ?? this.frettedCourseCount() + 1);
@@ -236,7 +228,7 @@ export class InstrumentModel {
       }
       return new Map(
         this.instance.courses
-          .filter((course) => !course.stopped)
+          .filter(({ course }) => this.isDiapason(course))
           .map((course) => [course.course, course.strings[0]!.openPitch])
       );
     }
@@ -408,6 +400,14 @@ export class InstrumentModel {
       throw new Error(`Invalid course: ${course}`);
     }
   }
+}
+
+function preferOpenBasses(a: TabPosition, b: TabPosition): number {
+  return (
+    Number(a.quality === "fretted_diapason") - Number(b.quality === "fretted_diapason") ||
+    a.course - b.course ||
+    a.fret - b.fret
+  );
 }
 
 function frettedDiapasons(voicing: Voicing): number {

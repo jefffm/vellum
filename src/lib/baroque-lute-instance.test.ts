@@ -3,6 +3,7 @@ import { loadProfile } from "../server/profiles.js";
 import { engrave } from "../server/lib/engrave.js";
 import {
   assertInstrumentInstanceIdentity,
+  baroqueLuteInstanceForDigest,
   createBaroqueLuteInstance,
   instrumentInstanceRange,
   soundingPitches,
@@ -22,6 +23,45 @@ describe("exact thirteen-course baroque-lute Instrument Instances", () => {
     );
     expect(soundingPitches(instance, 6, 2)).toEqual(["B2", "B2"]);
     expect(() => soundingPitches(instance, 7, 1)).toThrow(/unstopped/);
+  });
+
+  it("recognizes only the saved six-stop and player eleven-stop identities for the specified tuning", () => {
+    const legacy = createBaroqueLuteInstance();
+    const player = createBaroqueLuteInstance("d_minor", { stoppedCourseCount: 11 });
+    expect(player.contentDigest).not.toBe(legacy.contentDigest);
+    expect(player.courses[12]?.notationIdentity).toBe("13");
+    expect(player.courses.map((c) => c.strings.length)).toEqual(
+      legacy.courses.map((c) => c.strings.length)
+    );
+    for (const instance of [legacy, player]) {
+      expect(baroqueLuteInstanceForDigest("d_minor", instance.contentDigest)).toEqual(instance);
+      expect(() => baroqueLuteInstanceForDigest("d_major", instance.contentDigest)).toThrow(
+        /do not match/
+      );
+    }
+    const custom = createBaroqueLuteInstance("d_minor", { scaleLengthMm: 670 });
+    expect(() => baroqueLuteInstanceForDigest("d_minor", custom.contentDigest)).toThrow(
+      /do not match/
+    );
+  });
+
+  it("keeps seven retunable basses while allowing stops through course 11 on the player's lute", () => {
+    const instance = createBaroqueLuteInstance("d_minor", { stoppedCourseCount: 11 });
+    const model = InstrumentModel.fromProfile(loadProfile("baroque-lute-13"), instance);
+    expect([...model.diapasonPitches().keys()]).toEqual([7, 8, 9, 10, 11, 12, 13]);
+    expect(model.positionsForPitch("G2")[0]).toEqual({ course: 7, fret: 0, quality: "diapason" });
+    expect(model.positionsForPitch("G2")).toContainEqual({
+      course: 8,
+      fret: 2,
+      quality: "fretted_diapason",
+    });
+    expect(model.positionsForPitch("C#2")).toEqual([
+      { course: 11, fret: 1, quality: "fretted_diapason" },
+    ]);
+    for (const course of [12, 13]) {
+      expect(() => soundingPitches(instance, course, 1)).toThrow(/unstopped/);
+      expect(() => model.pitchAtPosition(course, 1)).toThrow();
+    }
   });
 
   it("renders course 10 as ///a and sounds D2 in the default instance", () => {

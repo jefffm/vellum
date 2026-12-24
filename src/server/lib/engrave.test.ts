@@ -66,6 +66,71 @@ describe("engrave — step 1: resolveInstrument", () => {
     ).toThrow(/open string only/i);
   });
 
+  it("prints the player's tuning and keeps instance identity in PDF metadata", () => {
+    const instance = createBaroqueLuteInstance("d_major", { stoppedCourseCount: 11 });
+    const params = minimalParams({
+      instrument: "baroque-lute-13",
+      template: "french-tab",
+      instrument_instance_digest: instance.contentDigest,
+      instrument_configuration: "d_major",
+      bars: [{ events: [{ type: "note", input: "position", course: 11, fret: 1, duration: "1" }] }],
+    });
+    const result = engrave(params);
+    expect(result.source).toMatch(/subtitle = "1–6 +F4 .* 7–13 +G2 +F♯2 .*C♯2 +B1 +A1"/);
+    expect(result.source).toContain(
+      'pdfsubject = "d_major configuration · instrument instance ' + instance.contentDigest + '"'
+    );
+    expect(result.source).toContain('luteTabFormat = #(lute-format "13")');
+    expect(result.source).toContain(
+      "additionalBassStrings = \\stringTuning <a,, b,, cis, d, e, fis, g,>"
+    );
+    expect(result.warnings).toContain("Bar 1, event 1: fretted diapason on course 11, fret 1");
+    expect(() => engrave({ ...params, diapason_scheme: "d_minor" })).toThrow(/d_major/);
+    expect(() => engrave({ ...params, instrument_instance_digest: "0".repeat(64) })).toThrow(
+      /do not match/
+    );
+  });
+
+  it("switches hand, action and ornament layers independently of the player plan", () => {
+    const params = minimalParams({
+      instrument: "baroque-lute-13",
+      template: "french-tab",
+      fingering: "study",
+      bars: [
+        {
+          events: [
+            {
+              type: "note",
+              input: "position",
+              course: 1,
+              fret: 1,
+              left: 1,
+              right: "m",
+              duration: "4",
+              ornament: "turn",
+            },
+            { type: "rest", duration: "4" },
+            { type: "note", input: "position", course: 8, fret: 0, right: "p", duration: "4" },
+            { type: "rest", duration: "4" },
+          ],
+        },
+      ],
+    });
+    const left = engrave({ ...params, lute_layers: { right: false, damping: false } });
+    const right = engrave({
+      ...params,
+      lute_layers: { left: false, ornaments: false, shifts: false },
+    });
+    expect(left.fingering).toEqual(right.fingering);
+    expect(left.source).toContain('(1 "1" "")');
+    expect(left.source).toContain("\\turn");
+    expect(left.source).not.toMatch(/damp|prep p/);
+    expect(right.source).toContain('(1 "" "m")');
+    expect(right.source).toContain("damp 8");
+    expect(right.source).not.toMatch(/\\turn|prep p/);
+    expect(engrave(params).source).toContain("prep p 8");
+  });
+
   it("resolves all 5 instruments", () => {
     const ids = [
       "baroque-lute-13",

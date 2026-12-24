@@ -6,7 +6,7 @@
  */
 
 import { type Static, Type } from "@sinclair/typebox";
-import { AlfabetoChartIdSchema } from "../types.js";
+import { AlfabetoChartIdSchema, OrnamentSchema } from "../types.js";
 
 // === Event types (discriminated union) ===
 
@@ -47,13 +47,6 @@ const noteFields = {
     })
   ),
 };
-
-const OrnamentSchema = Type.Union([
-  Type.Literal("trill"),
-  Type.Literal("mordent"),
-  Type.Literal("turn"),
-  Type.Literal("prall"),
-]);
 
 const EventIdentityProperties = {
   event_id: Type.Optional(Type.String({ minLength: 1 })),
@@ -126,6 +119,7 @@ export const ChordEventSchema = Type.Object({
   ...EventIdentityProperties,
   type: Type.Literal("chord"),
   attack: Type.Optional(attackSchema),
+  ornament: Type.Optional(OrnamentSchema),
   positions: Type.Array(ChordPositionSchema, { minItems: 2 }),
   duration: Type.String({ minLength: 1 }),
   tie: Type.Optional(Type.Boolean()),
@@ -272,6 +266,26 @@ export const EngraveParamsSchema = Type.Object({
   stringing: Type.Optional(Type.String({ minLength: 1 })),
   instrument_configuration: Type.Optional(Type.String({ minLength: 1 })),
   fingering: Type.Optional(fingeringMode),
+  course_13_sign: Type.Optional(
+    Type.Union([Type.Literal("13"), Type.Literal("?"), Type.Literal("6")], {
+      description: "Printed sign for course 13 only. Leaves the instrument and pitches unchanged.",
+    })
+  ),
+  lute_layers: Type.Optional(
+    Type.Object(
+      {
+        left: Type.Optional(Type.Boolean()),
+        right: Type.Optional(Type.Boolean()),
+        shifts: Type.Optional(Type.Boolean()),
+        damping: Type.Optional(Type.Boolean()),
+        ornaments: Type.Optional(Type.Boolean()),
+      },
+      {
+        additionalProperties: false,
+        description: "Override individual print layers without changing the lute fingering plan.",
+      }
+    )
+  ),
   placement: Type.Optional(
     Type.Union([Type.Literal("weiss"), Type.Literal("ergonomic")], {
       description:

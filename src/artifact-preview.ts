@@ -174,7 +174,7 @@ function setPreviewZoom(panel: HTMLElement, mode: "fit" | "zoom", zoomPercent: n
   if (zoomLabel) zoomLabel.textContent = mode === "fit" ? "Fit width" : `${nextZoom}%`;
 }
 
-function pdfBlob(document: Document, encoded: string): Blob {
+export function pdfBlob(document: Document, encoded: string): Blob {
   const view = document.defaultView;
   if (!view) throw new Error("PDF preview requires a browser window");
   const binary = view.atob(encoded.replace(/\s+/g, ""));
@@ -207,6 +207,8 @@ function mountIsolatedPdf(container: HTMLElement, encoded: string, panel: HTMLEl
 }
 
 export function disposeArtifactPreview(panel: HTMLElement): void {
+  const view = panel.ownerDocument.defaultView;
+  if (view) panel.dispatchEvent(new view.Event("vellum-preview-dispose"));
   const objectUrl = previewObjectUrls.get(panel);
   if (!objectUrl) return;
   panel.ownerDocument.defaultView?.URL.revokeObjectURL(objectUrl);

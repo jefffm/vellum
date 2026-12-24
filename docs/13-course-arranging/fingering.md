@@ -1,13 +1,25 @@
 # Fingering for the 13-course lute
 
-Import MusicXML in the guided workflow and select the 13-course Baroque lute. Click **Fingering** in the score preview to open a separate view. The saved arrangement, playback and selection stay intact.
+[Import MusicXML](README.md#from-musicxml-to-the-stand) and choose **13-course baroque lute**. The saved arrangement opens directly in **Study**. Check the tuning and fretted courses above the score. New guided arrangements allow stops on 1–11. Earlier versions saved with frets on 1–6 keep all seven diapasons open.
 
-- **Clean** shows the tab alone.
-- **Editorial** highlights pinned fingers, shifts, barrés, ornaments, unusual thumb use and other decisions.
-- **Study** shows the full plan.
-- **Compare Weiss placement on courses 1–6** lets the planner try alternative placements for the same pitches. The bass courses remain fixed. Clear the checkbox to return to the saved placements.
+## Reading and printing
 
-The same view modes are available for a structured 13-course engraving compiled using its returned reference. Direct engraving keeps explicit position inputs fixed.
+- **Study** shows the full suggested fingering. **Editorial** keeps selected cues such as finger substitutions, position changes and unusual thumb use. **Clean** hides both hands and action cues.
+- **Left hand** and **Right hand** control the finger marks independently. **Shifts** includes position changes, barrés and spread attacks. Thumb preparation appears with both **Shifts** and **Right hand** enabled. **Damping** names the courses to silence.
+- **Ornaments** works in every mode, including **Clean**. The MusicXML import recognizes trills, mordents, inverted mordents and turns. The lute part takes the first supported mark from the principal voice at an attack. Hiding a mark leaves the underlying fingering plan intact.
+- **Course 13** lets you display `13`, `6` or `?`. New guided scores use `13`. Older scores can open with `?`. This choice affects the sign alone and makes no claim about a manuscript’s practice.
+- **Download PDF** prints the current placements, mode, layers and course 13 sign. You can print a proposed change for a trial at the instrument before saving it. Choose **Saved** first to print the stored positions.
+
+The six lines run from course 1 at the top to course 6 at the bottom. The letter `a` means open and `b` means first fret. Read simultaneous basses below the staff from higher to lower course. Open courses 7–12 use `a`, `/a`, `//a`, `///a`, `4` and `5`. For example, `4b` means course 11 stopped at the first fret.
+
+A diamond marks a whole note and a plain stem a half note. One flag means a quarter, two an eighth and three a sixteenth. Carry the last written value through repeated attacks until the next sign. The rhythm is restated at the start of each bar and after a rest.
+
+## Try a shape and save a version
+
+1. Click one note or chord, or focus it and press **Enter** or **Space**. Compare **Saved shape** with the available alternatives. Read courses across the diagram and frets down. Circles mark open courses and digits show the left fingers. **Reach**, **Sustain** and **Top line** describe the stretch, what can ring and how the upper voice moves between courses.
+2. Choose a shape to try it in the score. Each shape starts from the saved positions and passes a check across the phrase. Changing the selection ends a single-shape preview. [Weiss comparison](weiss.md) considers upper-course placements throughout the score. Use **Saved** to return at any time.
+3. **Playback and loops follow the saved version.** Drag across a passage or Shift-click its last event to extend a selection. Use **Loop selection** to repeat it and **Practice & mix** for speed and levels. **Selection tools** opens the **Inspector** for actions such as editing or recording a playtest. **Chat & projects** opens the project and conversation panel.
+4. To keep changed course and fret positions, choose **Review as new version**. Inspect the proposed changes, expand **Edit exact positions and sounding strings** if needed and enter a rationale. Resolve any blocking findings, then choose **Save as new version**. Vellum reruns the Preservation Audit and opens the new version. The parent remains available. **Discard staged edits** closes the review without saving.
 
 ## Reading a mark
 
@@ -24,11 +36,13 @@ The same view modes are available for a structured 13-course engraving compiled 
 | damp 8                                    | Silence course 8. A rest stroke may already stop the previous course in a descending bass.                                       |
 | roll or broken followed by course numbers | Follow the listed order within the chord. These are performance cues. For precise rhythmic offsets, enter separate timed events. |
 
-These are Vellum’s editorial conventions. The player decides how much resonance and articulation suits the passage.
+On screen a short curve marks a hold or left-hand slur. The PDF can spell out the hold, substitution or playing order. These are Vellum’s editorial conventions. The player decides how much resonance and articulation suits the passage.
 
 ## Directing the planner
 
-Supply the whole phrase to `engrave` with `instrument: "baroque-lute-13"` and the chosen `diapason_scheme`. The optional `fingering` field accepts `clean` (the default), `editorial` or `study`. The response includes one entry per event, including rests, in `fingering`. Bar and event numbers start at one. Notes stay in input order. Other instruments retain their ordinary engraving path.
+For direct engraving, supply the whole phrase to `engrave`, set `instrument` to `baroque-lute-13` and choose the `diapason_scheme`. The optional `fingering` field defaults to `clean`. Choose `editorial` or `study` for marked tab. The returned `fingering` plan includes one entry per event, including rests, in every mode. Bar and event numbers start at one. Notes stay in input order.
+
+Use `course_13_sign` for the printed bass sign. The optional `lute_layers` fields are `left`, `right`, `shifts`, `damping` and `ornaments`. Set a field to `false` to hide that layer. When the agent compiles the returned engraving reference, the preview’s **Fingering** menu switches between the three modes.
 
 - Use pitch entries to let the planner choose courses. Use position entries when a particular course and fret matter. Set `role` on a note or chord member to `bass`, `melody` or `inner` to carry the source voice across a register change.
 - Optional `left` and `right` fields lock individual fingers. Ask for a correction by bar, event and course. An open course cannot take a left finger. A tied or left-slurred continuation cannot take a fresh right-hand pluck.
@@ -38,8 +52,14 @@ Supply the whole phrase to `engrave` with `instrument: "baroque-lute-13"` and th
 
 ## What the search knows
 
-The [phrase planner](../../src/lib/lute-phrase.ts) searches paths through both hands together. It first tries the fewest fretted diapasons available at each event. If that cannot satisfy the phrase, it searches the other playable shapes too. In the player profile, courses 7–11 are available as a fallback. The existing guided instrument instance keeps all seven basses open. Courses 12–13 are always open. Each new stopped bass is identified in the engraving warnings.
+The [phrase planner](../../src/lib/lute-phrase.ts) searches paths through both hands together. It first tries the fewest fretted diapasons available at each event. If that cannot satisfy the phrase, it searches the other playable shapes too. Courses 7–13 are retunable diapasons. The player profile allows stops on 7–11 as a fallback. Courses 12–13 are always open. Each new stopped bass is identified in the engraving warnings.
 
 The [left hand](../../src/lib/lute-left.ts) accounts for continued contact, available fingers for ornaments, changes of position and a contiguous barré per shape. The [right hand](../../src/lib/lute-right.ts) uses the voice roles, meter, plucking order, alternation, crossings and thumb travel. Actual plucking preferences can be overridden. Preparation and damping are suggested after the fingering path is chosen. Explicit ties protect intentional sustains.
 
-For an explicit [Weiss comparison](weiss.md), set `placement: "weiss"` on a pitch-based engraving. Vellum learned how to rank course and fret choices on courses 1–6 from 34 Weiss-attributed settings. The default `ergonomic` option uses hand rules alone. Both modes use the same [playing practice](idiom-sources.md) for the individual fingers. A player still needs to judge reach, tempo, damping and tone. Manual corrections apply to the current engraving.
+For an explicit [Weiss comparison](weiss.md), set `placement` to `weiss` on a pitch-based engraving. Vellum learned how to rank course and fret choices on courses 1–6 from 34 Weiss-attributed settings. The default `ergonomic` option uses hand rules alone. Both modes use the same [playing practice](idiom-sources.md) for the individual fingers. A player still needs to judge reach, tempo, damping and tone. Manual corrections apply to the current engraving.
+
+## Screen, print and manuscript editions
+
+The [responsive SVG reader](../../src/lute-sheet.ts) reflows the tab as the window or zoom changes. Selection and playback markers stay linked to the score events. [LilyPond](../../instruments/baroque-lute-13.ily) lays out the PDF on numbered pages, so line breaks and letterforms can differ.
+
+The MEI edition workspace uses Verovio. In a local check with Verovio `6.2.0-43f8060`, changing course 11 from open to first fret in a copy of the [diapason fixture](../../src/lib/mei-edition-fixtures.ts) produced the same SVG glyph reference, `EBE4`, in both cases. The arrangement reader and PDF distinguish `4` from `4b`.

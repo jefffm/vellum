@@ -8,6 +8,11 @@ import { parseExplicitVoiceLilypond } from "../../lib/restricted-lilypond.js";
 import { buildNarrowEvaluationCard } from "../../lib/narrow-intelligence.js";
 import { noteToMidi, transposeNote } from "../../lib/pitch.js";
 import type { ApiResponse } from "../../lib/api-contract.js";
+import { targetConfiguration } from "../../guided-start.js";
+import { arrangementToEngraveParams } from "../../lib/arrangement-engrave.js";
+import { buildAudioPreview } from "../../lib/audio-preview.js";
+import { SourceImportService } from "./source-import-service.js";
+import { engrave } from "./engrave.js";
 import { ArrangementService } from "./arrangement-service.js";
 import { AnalysisService } from "./analysis-service.js";
 import { createAnalysisCorrectionRoute } from "./analysis-route.js";
@@ -51,6 +56,145 @@ describe("Greensleeves faithful arrangement service", () => {
 
   afterEach(() => {
     rmSync(rootDirectory, { recursive: true, force: true });
+  });
+
+  it.each([
+    {
+      step: "C",
+      alter: 1,
+      course: 11,
+      fret: 1,
+      midi: 37,
+      quality: "fretted_diapason",
+      mark: "turn",
+      ornament: "turn",
+    },
+    {
+      step: "G",
+      alter: 0,
+      course: 7,
+      fret: 0,
+      midi: 43,
+      quality: "diapason",
+      mark: "trill-mark",
+      ornament: "trill",
+    },
+  ])(
+    "keeps the guided lute setup through MusicXML import, search, save, print and playback on course $course",
+    async ({ step, alter, course, fret, midi, quality, mark, ornament }) => {
+      const target = targetConfiguration("target.baroque-lute");
+      const instance = target.instrumentInstance!;
+      const workspace = store.create({
+        title: "Player lute",
+        brief: { targetConfigurations: [target] },
+      });
+      const source = store.addSourceArtifact(workspace.id, {
+        filename: "position.musicxml",
+        mimeType: "application/vnd.recordare.musicxml+xml",
+        contentBase64: Buffer.from(
+          `<?xml version="1.0"?>
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>Voice</part-name></score-part></part-list>
+  <part id="P1"><measure number="1">
+    <attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>
+    <note><pitch><step>${step}</step><alter>${alter}</alter><octave>2</octave></pitch>
+      <duration>2</duration><voice>1</voice><type>half</type>
+      <notations><ornaments><${mark}/></ornaments></notations></note>
+    <note><rest/><duration>2</duration><voice>1</voice><type>half</type></note>
+  </measure></part>
+</score-partwise>`
+        ).toString("base64"),
+        provenance: { license: "Public Domain" },
+      });
+      const { normalizedScore: score } = await new SourceImportService({ store }).import(
+        workspace.id,
+        source.id
+      );
+      const { arrangementScore, arrangementPlan, candidates } = new ArrangementService({
+        store,
+      }).createFaithfulReduction(workspace.id, {
+        normalizedScoreId: score.id,
+        targetConfigurationId: target.id,
+      });
+      expect(arrangementPlan.kind).toBe("minimal_projection");
+      const selected = store.getArrangementScore(workspace.id, arrangementScore.id);
+      expect(selected.targetConfiguration.instrumentInstance).toEqual(instance);
+      for (const candidate of candidates) {
+        expect(candidate.events[0]?.positions).toMatchObject([{ course, fret, quality }]);
+        expect(candidate.phraseSearchEvidence).toMatchObject({
+          instrumentInstanceDigest: instance.contentDigest,
+          luteTechniqueEvidence: { stoppedCourseCount: 11, diapasonCount: 7 },
+          transitions: [{ diapasonCourses: [course] }],
+        });
+      }
+      const preview = buildAudioPreview(selected, score);
+      expect(preview.instrumentInstanceDigest).toBe(instance.contentDigest);
+      expect(preview.events).toMatchObject([{ midi, constituentStringId: `string.c${course}.s1` }]);
+      const params = arrangementToEngraveParams(selected, score);
+      expect(params.instrument_instance_digest).toBe(instance.contentDigest);
+      expect(params.bars[0]!.events[0]).toMatchObject({ type: "note", ornament });
+      const printed = engrave(params);
+      expect(printed.source).toContain(`\\${ornament}`);
+      expect(printed.warnings).toEqual(
+        fret ? [expect.stringContaining("fretted diapason on course 11, fret 1")] : []
+      );
+    }
+  );
+
+  it("projects only the principal MusicXML ornament on a shared lute attack", async () => {
+    const target = targetConfiguration("target.baroque-lute");
+    const workspace = store.create({
+      title: "Ornament",
+      brief: { targetConfigurations: [target] },
+    });
+    const source = store.addSourceArtifact(workspace.id, {
+      filename: "ornament.musicxml",
+      mimeType: "application/vnd.recordare.musicxml+xml",
+      contentBase64: Buffer.from(
+        `<?xml version="1.0"?>
+<score-partwise version="4.0">
+  <part-list>
+    <score-part id="P1"><part-name>Bass</part-name></score-part>
+    <score-part id="P2"><part-name>Soprano</part-name></score-part>
+  </part-list>
+  <part id="P1"><measure number="1">
+    <attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>
+    <note><pitch><step>D</step><octave>3</octave></pitch><duration>4</duration><type>whole</type>
+      <notations><ornaments><mordent/></ornaments></notations></note>
+  </measure></part>
+  <part id="P2"><measure number="1">
+    <attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>
+    <note><pitch><step>E</step><octave>4</octave></pitch><duration>4</duration><type>whole</type>
+      <notations><ornaments><inverted-mordent/></ornaments></notations></note>
+  </measure></part>
+</score-partwise>`
+      ).toString("base64"),
+      provenance: { license: "Public Domain" },
+    });
+    const { normalizedScore: score } = await new SourceImportService({ store }).import(
+      workspace.id,
+      source.id
+    );
+    expect(score.events).toMatchObject([{ ornament: "mordent" }, { ornament: "prall" }]);
+    const { arrangementScore } = new ArrangementService({ store }).createFaithfulReduction(
+      workspace.id,
+      {
+        normalizedScoreId: score.id,
+        targetConfigurationId: target.id,
+      }
+    );
+    const params = arrangementToEngraveParams(arrangementScore, score);
+    expect(params.bars[0]!.events[0]).toMatchObject({
+      type: "chord",
+      ornament: "prall",
+      positions: expect.arrayContaining([expect.objectContaining({ role: "melody" })]),
+    });
+    const visible = engrave(params).source;
+    expect(visible).toContain("\\prall");
+    expect(visible).not.toContain("\\mordent");
+    expect(engrave({ ...params, lute_layers: { ornaments: false } }).source).not.toContain(
+      "\\prall"
+    );
   });
 
   it("runs uploaded PDF truth through analysis, search, audit, and durable arrangement", async () => {

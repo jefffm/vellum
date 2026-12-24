@@ -201,7 +201,7 @@ function* shapesFor(frame: Frame, model: InstrumentModel, openFirst: boolean) {
         right: member.right,
         role: member.role,
         pitch: member.input === "pitch" ? member.pitch : model.soundingPitch(course, fret),
-        ornament: source.type === "note" ? source.ornament : undefined,
+        ornament: source.type === "note" || member.role === "melody" ? source.ornament : undefined,
       };
     });
     yield { notes, stops, stretch: shape.stretch };

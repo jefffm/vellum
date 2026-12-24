@@ -189,11 +189,15 @@ export function createBaroqueLuteInstance(
     scaleLengthMm?: number;
     referencePitchHz?: number;
     course13NotationIdentity?: string;
+    stoppedCourseCount?: 6 | 11;
   } = {}
 ): InstrumentInstanceConfiguration {
   assertAuthorityPathRuntime("authority.validator.instrument-mechanics", "production");
-  const stoppedPitches = ["F4", "D4", "A3", "F3", "D3", "A2"];
-  const pitches = [...stoppedPitches, ...BAROQUE_LUTE_DIAPASONS[bassTuning]];
+  const upperPitches = ["F4", "D4", "A3", "F3", "D3", "A2"];
+  const pitches = [...upperPitches, ...BAROQUE_LUTE_DIAPASONS[bassTuning]];
+  const stoppedCourseCount = overrides.stoppedCourseCount ?? upperPitches.length;
+  const course13Sign =
+    overrides.course13NotationIdentity ?? (stoppedCourseCount === 11 ? "13" : "?");
   const withoutIdentity = {
     profileId: "baroque-lute-13",
     profileVersion: "2.0.0",
@@ -201,14 +205,15 @@ export function createBaroqueLuteInstance(
     physicalSetup: {
       frets: 8,
       courseCount: 13,
-      stoppedCourseCount: 6,
+      stoppedCourseCount,
       diapasonCount: 7,
       bassTuning,
     },
     courses: pitches.map((openPitch, courseIndex) => {
       const course = courseIndex + 1;
-      const stopped = course <= 6;
-      const stringCount = course === 1 || !stopped ? 1 : 2;
+      const stopped = course <= stoppedCourseCount;
+      // Extended fingerboard access does not change the existing stringing.
+      const stringCount = course === 1 || course > upperPitches.length ? 1 : 2;
       return {
         course,
         stopped,
@@ -217,10 +222,7 @@ export function createBaroqueLuteInstance(
           openPitch,
           fretsWithCourse: stopped,
         })),
-        notationIdentity:
-          course === 13
-            ? (overrides.course13NotationIdentity ?? "?")
-            : LUTE_NOTATION_IDENTITIES[courseIndex]!,
+        notationIdentity: course === 13 ? course13Sign : LUTE_NOTATION_IDENTITIES[courseIndex]!,
       };
     }),
     tuningState: {
@@ -231,10 +233,7 @@ export function createBaroqueLuteInstance(
     notationConfiguration: {
       system: "french-letter",
       courseOrder: "highest_first" as const,
-      notationIdentityByCourse: [
-        ...LUTE_NOTATION_IDENTITIES,
-        overrides.course13NotationIdentity ?? "?",
-      ],
+      notationIdentityByCourse: [...LUTE_NOTATION_IDENTITIES, course13Sign],
     },
     techniqueApplicability: [
       {
@@ -266,6 +265,24 @@ export function createBaroqueLuteInstance(
     ...withoutIdentity,
     contentDigest,
   });
+}
+
+// Only resolve instrument identities that guided arrangements can create.
+// A printed sign override never changes the saved physical setup.
+export function baroqueLuteInstanceForDigest(
+  tuning: string,
+  digest: string
+): InstrumentInstanceConfiguration {
+  if (!Object.hasOwn(BAROQUE_LUTE_DIAPASONS, tuning)) {
+    throw new Error(`Unsupported baroque-lute bass tuning: ${tuning}`);
+  }
+  for (const stoppedCourseCount of [6, 11] as const) {
+    const instance = createBaroqueLuteInstance(tuning as BaroqueLuteBassTuning, {
+      stoppedCourseCount,
+    });
+    if (instance.contentDigest === digest) return instance;
+  }
+  throw new Error("Target bass tuning and exact Instrument Instance configuration do not match");
 }
 
 export function createClassicalGuitarInstance(

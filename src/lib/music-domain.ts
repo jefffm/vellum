@@ -1,4 +1,4 @@
-import { TabPositionSchema } from "../types.js";
+import { OrnamentSchema, TabPositionSchema } from "../types.js";
 import { Static, Type } from "@sinclair/typebox";
 import {
   ConstraintSpecificationSchema,
@@ -1299,6 +1299,7 @@ export const NoteEventSchema = Type.Object(
     ...ScoreEventBaseProperties,
     type: Type.Literal("note"),
     pitch: Type.String({ pattern: "^[A-G](?:#|b)?-?\\d+$" }),
+    ornament: Type.Optional(OrnamentSchema),
     tie: Type.Optional(Type.Union([Type.Literal("start"), Type.Literal("stop")])),
     tablature: Type.Optional(
       Type.Object(

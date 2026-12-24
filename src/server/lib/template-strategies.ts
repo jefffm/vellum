@@ -1,7 +1,8 @@
-import type { EngraveBar, EngraveParams } from "../../lib/engrave-schema.js";
+import type { EngraveBar, EngraveMusicEvent, EngraveParams } from "../../lib/engrave-schema.js";
 import { assertAuthorityPathRuntime } from "../../lib/authority-path-runtime.js";
 import type { InstrumentLyVars, EngraveTemplateId } from "../../lib/instrument-registry.js";
 import {
+  escapeLilyPondString,
   type LyContainer,
   type LyIndicator,
   type LyLeaf,
@@ -66,6 +67,12 @@ export function buildFrenchTab(
 ): TemplateResult {
   const withBlock = buildTabStaffWithBlock(vars, diapasonTuning);
   const rhythmLeaves = eventsToRhythmLeaves(params.bars, params);
+  const lute = params.instrument === "baroque-lute-13";
+  const noBeams: LyIndicator = { kind: "literal", text: "\\autoBeamOff", site: "before" };
+  if (lute) {
+    withBlock.push("\\luteFrenchStaff");
+    musicLeaves.at(-1)?.indicators.push({ kind: "literal", text: "\\luteEnd", site: "after" });
+  }
 
   return {
     scoreChildren: [
@@ -73,6 +80,7 @@ export function buildFrenchTab(
         [
           lyVoice("rhythm", rhythmLeaves, {
             withBlock: ['\\remove "Note_performer"'],
+            indicators: lute ? [noBeams] : [],
           }),
         ],
         {
@@ -80,8 +88,9 @@ export function buildFrenchTab(
             "\\override StaffSymbol.line-count = 0",
             '\\remove "Time_signature_engraver"',
             '\\remove "Clef_engraver"',
+            ...(lute ? ["\\luteRhythmStaff"] : []),
           ],
-          indicators: [{ kind: "literal", text: "\\autoBeamOff", site: "before" }],
+          indicators: lute ? [] : [noBeams],
         }
       ),
       lyTabStaff([lyTabVoice("music", musicLeaves)], { withBlock }),
@@ -232,15 +241,44 @@ export function buildLeadingIndicators(
   return indicators;
 }
 
-/**
- * Generate rhythm-only leaves for the french-tab RhythmicStaff.
- * Notes/chords → spacer note with same duration (rhythm flags only).
- * Rests → spacer rests (invisible).
- *
- * Also attaches time/key/pickup indicators matching the main voice.
- */
+export function eventIdentityIndicators(event: EngraveMusicEvent): LyIndicator[] {
+  if (!event.event_id) return [];
+  const attributes = [
+    `(class . "vellum-score-event")`,
+    `(data-arrangement-event-id . "${escapeLilyPondString(event.event_id)}")`,
+    ...(event.measure_id
+      ? [`(data-measure-id . "${escapeLilyPondString(event.measure_id)}")`]
+      : []),
+  ].join(" ");
+  const override = (grob: "NoteHead" | "TabNoteHead" | "Rest") => ({
+    kind: "literal" as const,
+    text: `\\once \\override ${grob}.output-attributes = #'(${attributes})`,
+    site: "before" as const,
+  });
+  return event.type === "rest"
+    ? [override("Rest")]
+    : [override("NoteHead"), override("TabNoteHead")];
+}
+
+// Both voices must enter and leave written tuplets at the same instant.
+export function tupletIndicators(event: EngraveMusicEvent): LyIndicator[] {
+  const indicators: LyIndicator[] = [];
+  if (event.tuplet_start) {
+    const { actual_notes, normal_notes } = event.tuplet_start;
+    indicators.push({
+      kind: "literal",
+      text: `\\tuplet ${actual_notes}/${normal_notes} {`,
+      site: "before",
+    });
+  }
+  if (event.tuplet_end) indicators.push({ kind: "literal", text: "}", site: "after" });
+  return indicators;
+}
+
+/** Lute signs govern following attacks of the same length within a bar. */
 export function eventsToRhythmLeaves(bars: EngraveBar[], params: EngraveParams): LyLeaf[] {
   const leaves: LyLeaf[] = [];
+  const lute = params.instrument === "baroque-lute-13";
   let isFirstLeaf = true;
 
   for (let barIdx = 0; barIdx < bars.length; barIdx++) {
@@ -253,12 +291,26 @@ export function eventsToRhythmLeaves(bars: EngraveBar[], params: EngraveParams):
       const isFirstInBar = evIdx === 0;
 
       const indicators = buildLeadingIndicators(params, bar, isFirstLeaf, isFirstBar, isFirstInBar);
+      indicators.push(...tupletIndicators(event));
 
       if (isLastInBar) {
         indicators.push({ kind: "bar_check" });
       }
 
+      const previous = bar.events[evIdx - 1];
       if (event.type === "rest") {
+        // TabStaff suppresses rests. Keep the visible rhythm sign selectable.
+        if (lute && !event.spacer) indicators.push(...eventIdentityIndicators(event));
+        leaves.push(lyRest(event.duration, !lute || !!event.spacer, indicators));
+      } else if (
+        lute &&
+        previous &&
+        previous.type !== "rest" &&
+        previous.duration === event.duration &&
+        !previous.tuplet_end &&
+        !event.tuplet_start &&
+        !event.tuplet_end
+      ) {
         leaves.push(lyRest(event.duration, true, indicators));
       } else {
         leaves.push(lyNote("c'", event.duration, indicators));

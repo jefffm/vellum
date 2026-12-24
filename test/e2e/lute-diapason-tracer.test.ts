@@ -23,6 +23,44 @@ beforeAll(() => {
 });
 
 describe("13-course lute diapason engraving tracer", () => {
+  it("keeps tuplets in sync, shows rests and changes the last bass sign without retuning", async () => {
+    if (!lilypondAvailable) return;
+    const params = diapasonSequence("d_minor");
+    const bass = { type: "note", input: "position", course: 13, fret: 0, duration: "8" } as const;
+    const engraved = engrave({
+      ...params,
+      course_13_sign: "6",
+      bars: [
+        {
+          events: [
+            { ...bass, tuplet_start: { actual_notes: 3, normal_notes: 2 } },
+            bass,
+            { ...bass, tuplet_end: true },
+            { type: "rest", duration: "4", event_id: "rest.1" },
+            bass,
+            bass,
+            bass,
+            bass,
+          ],
+        },
+      ],
+    });
+    expect(engraved.source.match(/\\tuplet 3\/2/g)).toHaveLength(2);
+    const compiled = await compileLilyPond(
+      { source: engraved.source, format: "both" },
+      new SubprocessRunner(60_000),
+      60_000
+    );
+    expect(compiled.errors).toEqual([]);
+    expect(compiled.pdf).toBeTruthy();
+    expect(compiled.svg).not.toContain(params.instrument_instance_digest!.slice(0, 12));
+    expect(compiled.svg).toContain('data-arrangement-event-id="rest.1"');
+    expect(compiled.svg?.match(/<tspan>6<\/tspan>/g)).toHaveLength(7);
+    // The triplet endpoints and the attack after the rest renew the sign.
+    expect(compiled.svg?.match(/class="lute-rhythm"/g)).toHaveLength(3);
+    expect(midiNoteOns(Buffer.from(compiled.midi!, "base64"))).toEqual(Array(7).fill(33));
+  }, 90_000);
+
   it("renders course 10 as ///a below the staff and sounds one D2", async () => {
     if (!lilypondAvailable) return;
     const params = diapasonSequence("d_minor");

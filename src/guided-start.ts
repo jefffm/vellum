@@ -26,6 +26,7 @@ import type {
 } from "./lib/owner-intent.js";
 import type { CompileResult } from "./types.js";
 import { noteToMidi } from "./lib/pitch.js";
+import { createBaroqueLuteInstance } from "./lib/instrument-instance.js";
 import {
   apiErrorFromResponse,
   isApiSuccess,
@@ -159,7 +160,10 @@ export type GuidedDeliverable = {
     unsoundedFoundationEventIds: string[];
     bassInstrumentId?: string;
   };
-  compiled: CompileResult & { luteParams?: import("./lib/engrave-schema.js").EngraveParams };
+  compiled: CompileResult & {
+    luteParams?: import("./lib/engrave-schema.js").EngraveParams;
+    luteHands?: import("./lib/lute-hands.js").FingeringEvent[];
+  };
   preview: AudioPreview;
   candidates: Array<{
     id: string;
@@ -168,7 +172,7 @@ export type GuidedDeliverable = {
     rank?: number;
     rejectionReason?: string;
     evaluation?: {
-      weightedTotal: number;
+      weightedTotal?: number;
       rationale: string;
     };
   }>;
@@ -750,7 +754,8 @@ type EditBatchValidation = {
 
 export function openEditBatchDialog(
   deliverable: GuidedDeliverable,
-  selectedEvents: ArrangementEvent[]
+  selectedEvents: ArrangementEvent[],
+  proposed?: ReadonlyMap<string, Pick<ArrangementEvent, "positions" | "pitches">>
 ): HTMLDialogElement {
   document.querySelector("#vellum-edit-batch")?.remove();
   const dialog = document.createElement("dialog");
@@ -770,7 +775,8 @@ export function openEditBatchDialog(
     legend.textContent = describeArrangementEvent(event);
     const pitches = document.createElement("input");
     pitches.name = "pitches";
-    pitches.value = event.pitches.join(", ");
+    const revision = proposed?.get(event.id);
+    pitches.value = (revision?.pitches ?? event.pitches).join(", ");
     pitches.setAttribute("aria-label", `Pitches for ${event.id}`);
     const durationNumerator = document.createElement("input");
     durationNumerator.name = "durationNumerator";
@@ -786,7 +792,7 @@ export function openEditBatchDialog(
     const positions = document.createElement("textarea");
     positions.name = "positions";
     positions.rows = Math.max(2, event.positions.length + 1);
-    positions.value = JSON.stringify(event.positions, null, 2);
+    positions.value = JSON.stringify(revision?.positions ?? event.positions, null, 2);
     positions.setAttribute("aria-label", `Course and fingering positions for ${event.id}`);
     fieldset.append(
       legend,
@@ -795,7 +801,22 @@ export function openEditBatchDialog(
       labeledControl("Duration denominator", durationDenominator),
       labeledControl("Course/fret positions", positions)
     );
-    form.append(fieldset);
+    if (revision) {
+      const change = document.createElement("p");
+      change.textContent = revision.positions
+        .map((next, i) => {
+          const before = event.positions[i];
+          if (next.course === before.course && next.fret === before.fret) return "";
+          return `${next.pitch} · course ${before.course}, fret ${before.fret} → course ${next.course}, ${next.fret ? "fret " + next.fret : "open"}`;
+        })
+        .filter(Boolean)
+        .join(" · ");
+      const detail = document.createElement("details");
+      const caption = document.createElement("summary");
+      caption.textContent = "Edit exact positions and sounding strings";
+      detail.append(caption, fieldset);
+      form.append(change, detail);
+    } else form.append(fieldset);
   }
   const rationale = document.createElement("textarea");
   rationale.name = "rationale";
@@ -878,6 +899,7 @@ export function openEditBatchDialog(
   dialog.append(heading, explanation, form);
   document.body.append(dialog);
   dialog.showModal();
+  if (proposed) requestValidation();
   dialog.addEventListener("close", clearEditValidationHighlights, { once: true });
   return dialog;
 }
@@ -1283,6 +1305,7 @@ export function installNotationSelection(panel: HTMLElement, deliverable: Guided
     });
     const clear = document.createElement("button");
     clear.type = "button";
+    clear.dataset.clearSelection = "";
     clear.textContent = "Clear";
     clear.addEventListener("click", () => {
       selected.clear();
@@ -1333,6 +1356,7 @@ export function installNotationSelection(panel: HTMLElement, deliverable: Guided
     });
     const loop = document.createElement("button");
     loop.type = "button";
+    loop.dataset.loopSelection = "";
     loop.textContent = "Loop selection";
     loop.addEventListener("click", () =>
       panel.dispatchEvent(
@@ -2105,7 +2129,10 @@ export function installGuidedStart(options: GuidedStartOptions): void {
     }
   });
 
-  if (!localStorage.getItem("vellum.guided-start.seen")) {
+  if (
+    !(linkedWorkspace && new URL(window.location.href).searchParams.has("arrangement")) &&
+    !localStorage.getItem("vellum.guided-start.seen")
+  ) {
     localStorage.setItem("vellum.guided-start.seen", "true");
     dialog.showModal();
   }
@@ -4342,7 +4369,8 @@ export function installAudioPreviewControls(panel: HTMLElement, preview: AudioPr
   if (!header) return;
   audioPlaybackCleanups.get(panel)?.();
   audioPlaybackCleanups.delete(panel);
-  header.querySelector(".audio-preview-controls")?.remove();
+  const transport = panel.querySelector(".lute-transport") ?? header;
+  transport.querySelector(".audio-preview-controls")?.remove();
   const controls = document.createElement("div");
   controls.className = "audio-preview-controls";
   controls.innerHTML = `
@@ -4364,7 +4392,7 @@ export function installAudioPreviewControls(panel: HTMLElement, preview: AudioPr
     </div>
     <div class="playback-part-mixer" aria-label="Playback parts"></div>
   `;
-  header.append(controls);
+  transport.append(controls);
   let activePreview = preview;
   let playback: PreviewPlayback | undefined;
   let position = 0;
@@ -4599,11 +4627,16 @@ export function installCandidateComparisonControls(
   branch.textContent = "Branch from candidate";
   const update = async () => {
     const candidate = deliverable.candidates.find((item) => item.id === select.value)!;
+    const total = candidate.evaluation?.weightedTotal;
+    const score =
+      typeof total === "number" && Number.isFinite(total)
+        ? (total * 100).toFixed(1) + "%"
+        : undefined;
     evidence.textContent =
       candidate.status === "rejected"
-        ? `Rejected · ${candidate.rejectionReason ?? "A hard constraint failed."}${candidate.evaluation ? ` · weighted score ${(candidate.evaluation.weightedTotal * 100).toFixed(1)}%` : ""}`
+        ? `Rejected · ${candidate.rejectionReason ?? "A hard constraint failed."}${score ? ` · weighted score ${score}` : ""}`
         : candidate.evaluation
-          ? `Rank ${candidate.rank ?? "—"} · ${(candidate.evaluation.weightedTotal * 100).toFixed(1)}% · ${candidate.evaluation.rationale}`
+          ? `Rank ${candidate.rank ?? "—"}${score ? ` · ${score}` : ""} · ${candidate.evaluation.rationale}`
           : "Ranking evidence unavailable";
     branch.disabled = candidate.status === "selected" || candidate.status === "rejected";
     if (candidate.status === "selected") {
@@ -5555,17 +5588,28 @@ export function highlightLineage(
     marker.classList.add("score-playhead");
     notation.append(marker);
   }
-  const measureBox = activeMeasure.getBBox();
-  const eventBox = activeEvent?.getBBox();
+  placeScorePlayhead(marker, activeMeasure, activeEvent);
+  if (followedMeasureOccurrences.get(panel) !== activeOccurrenceId) {
+    followedMeasureOccurrences.set(panel, activeOccurrenceId);
+    activeMeasure.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+  }
+}
+
+export function placeScorePlayhead(
+  marker: SVGLineElement,
+  activeMeasure: SVGGElement,
+  activeEvent?: SVGGElement | null
+) {
+  // A long measure can wrap. The current attack defines the visible
+  // staff segment in a responsive view, even while playback is paused.
+  const hit = activeEvent?.querySelector<SVGRectElement>(".lute-hit");
+  const measureBox = (hit ?? activeMeasure).getBBox();
+  const eventBox = hit ? measureBox : activeEvent?.getBBox();
   const x = (eventBox ?? measureBox).x - 0.7;
   marker.setAttribute("x1", String(x));
   marker.setAttribute("x2", String(x));
   marker.setAttribute("y1", String(measureBox.y - 1.2));
   marker.setAttribute("y2", String(measureBox.y + measureBox.height + 1.2));
-  if (followedMeasureOccurrences.get(panel) !== activeOccurrenceId) {
-    followedMeasureOccurrences.set(panel, activeOccurrenceId);
-    activeMeasure.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
-  }
 }
 
 function datasetMatches(value: string | undefined, active: Set<string>): boolean {
@@ -5828,6 +5872,7 @@ export function targetConfiguration(id: string): TargetConfiguration {
       instrumentId: "baroque-lute-13",
       role: "solo",
       tuningId: "d_minor",
+      instrumentInstance: createBaroqueLuteInstance("d_minor", { stoppedCourseCount: 11 }),
       notationLayouts: ["french-letter-tablature"],
       deliverables: ["pdf", "audio-preview"],
     };

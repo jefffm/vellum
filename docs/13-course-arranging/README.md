@@ -1,22 +1,27 @@
 # Arranging for the 13-course Baroque lute in Vellum
 
-Review of `db8784b` · 24 December 2026 · Written scores to solo French tablature
+## From MusicXML to the stand
 
-**Make the phrase the unit of work.** A player should be able to say “Keep the tune and the bass motion. Can I leave the basses as they are? Make the cadence easier without changing the rest.” Vellum has most of the pieces to answer. At the reviewed revision it lost the identity and timing of the voices between the source, the fingering checks and the printed page.
+1. Upload a `.musicxml`, `.xml` or `.mxl` file in guided import. Choose **13-course baroque lute** under **Output format(s)** and clear the guitar if you only want lute. If you create several arrangements, use **Output** to switch to the lute.
+2. The saved score opens in **Study** with both hands marked. Check the tuning, the seven diapason pitches and the fretted courses above the tab. New guided arrangements start in D minor with frets on courses 1–11. Vellum favors open diapasons and uses stops on 7–11 as a fallback. Courses 12–13 are open only. Earlier scores saved with frets on 1–6 retain that setup.
+3. Select a note or chord to compare playable shapes, or choose **Weiss comparison** to reconsider upper-course placements across the score. **Playback and loops follow the saved score.** Try the suggested fingering on your lute as the passage repeats. Choose **Saved** to restore the original placements.
+4. **Download PDF** prints the current reading, including a preview, with your choice of marks and course 13 sign. To keep changed positions, choose **Review as new version**, check the changes, enter a rationale and choose **Save as new version** after validation. The previous version remains available.
 
-## What changed after the review
+See [Fingering for the 13-course lute](fingering.md) for the signs, practice controls and print options. [Weiss placement](weiss.md) explains what the comparison learned and how to repeat the training.
 
-See [Fingering for the 13-course lute](fingering.md) for both hands, the three preview modes, the key to the marks and how to preserve or override a choice. [Weiss placement](weiss.md) explains the optional placement comparison, the comparison with the earlier planner and how to repeat the training.
+## Working with the agent
 
-Use the guided import for an uncompressed `.musicxml` or `.xml` file and choose the 13-course lute. For example, “Arrange this for my 13-course Baroque lute in French tab. Keep the soprano rhythm and bass motion. Compare staying in the original key with moving the tune to avoid retuning. Show me where you had to thin the texture.”
+A useful request is “Keep the soprano rhythm and bass motion. Compare staying in the original key with moving the tune to avoid retuning. Show me where you had to thin the texture.”
 
 - The browser keeps score attachments local and sends only the instruction for the authorization step. The agent can pass `attachment:<filename>` to analysis or lint. Analysis returns timed, named parts with rests, ties and individual chord pitches. Lint is optional and accepts MusicXML only. It still follows the highest member of a chord within a single voice.
-- On this instrument, courses 1–11 run over the fingerboard. Courses 7–13 are still the retunable diapasons. Vellum ranks playable shapes with fewer stopped diapasons first. It flags each stop on 7–11 in engraving warnings and rejects stops on 12–13. French tab keeps six lines and stacks simultaneous basses below them.
+- Direct `engrave` calls start in `clean`. Set `fingering` to `study` for the full hand plan on the page. The engraving warnings identify stopped diapasons.
 - Use the same `diapason_scheme` with transposition, position lookup, voicing, playability and engraving. The checker verifies pitches, keeps held courses occupied and checks simultaneous fingering choices together. Onsets count quarter notes from the start of each bar. Split cross-bar holds at the barline, retaining the course. Individual chord members can tie into the following event.
-- The agent can compile the exact engraving using the source reference returned by the tool. The preview follows the latest request and labels stale output on failure. Generated French-tab bar and voice counts exclude the helper staves.
+- The agent can compile the exact engraving using the source reference returned by the tool. The preview follows the latest request and labels stale output on failure.
 - The [MusicXML test](../../test/e2e/lute-musicxml.test.ts) keeps C major and lowers the soprano by an octave, checks every position and duration and compiles the eight bars with LilyPond. The [sustain test](../../test/e2e/lute-sustain.test.ts) checks a held retuned bass.
 
-The findings below describe the original behavior. Automatic comparison of alternatives, a persistent phrase editor and a reference collection remain proposals.
+## Original review of `db8784b` · 24 December 2026
+
+The findings below describe that revision. The main question was how to preserve the tune, bass motion and voice timing through fingering and engraving while giving the player control over the phrase.
 
 ## What the player should see before the first draft
 

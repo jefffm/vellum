@@ -67,7 +67,9 @@ describe("template API routes", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("text/plain");
     expect(body).toContain('\\version "2.24.0"');
-    expect(body).toContain("fret-letter-tablature-format");
+    expect(body).toContain("tablatureFormat = \\luteTabFormat");
+    expect(body).toContain("tabStaffLineLayoutFunction = \\luteLineLayout");
+    expect(body).toContain("\\luteRhythmStaff");
   });
 
   it("returns 404 for unknown templates", async () => {

@@ -3140,17 +3140,3 @@ chat-panel > div > div:has(agent-interface) {
     min-height: 65vh;
   }
 }
-
-.lute-study {
-  width: 95vw;
-  height: 90vh;
-  border: 1px solid #d7d7d2;
-  border-radius: 0.75rem;
-  padding: 0;
-}
-.lute-study::backdrop {
-  background: rgb(0 0 0 / 35%);
-}
-.lute-study > div {
-  height: 100%;
-}

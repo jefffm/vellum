@@ -15,7 +15,8 @@ import "@mariozechner/pi-web-ui/app.css";
 import type { AgentEvent, AgentTool, StreamFn } from "@mariozechner/pi-agent-core";
 
 import { diapasonsTool } from "./diapasons.js";
-import { luteEngraving, mountFingeringControls, installLuteStudy } from "./fingering-preview.js";
+import { luteEngraving, mountFingeringControls } from "./fingering-preview.js";
+import { installLuteReader } from "./lute-reader.js";
 import { fretboardTool } from "./fretboard.js";
 import { loadAllBrowserProfiles } from "./lib/browser-profiles.js";
 import { assertAuthorityPathRuntime } from "./lib/authority-path-runtime.js";
@@ -625,9 +626,7 @@ function renderGuidedDeliverables(
       label.append(select);
       header.append(label);
     }
-    if (deliverable.compiled.luteParams) {
-      installLuteStudy(panel, deliverable.compiled, deliverable.compiled.luteParams);
-    }
+    const reader = installLuteReader(panel, deliverable);
     installAudioPreviewControls(panel, deliverable.preview);
     installNotationSelection(panel, deliverable);
     installSourceLineageWorkspace(panel, deliverable);
@@ -644,6 +643,7 @@ function renderGuidedDeliverables(
     void installLineageSummary(panel, deliverable);
     installTransformationReport(panel, deliverable);
     installCandidateComparisonControls(panel, deliverable);
+    reader?.finish();
   };
   if (deliverables[0]) render(deliverables[0]);
 }

@@ -42,6 +42,26 @@ NOTE_TYPE_QUARTERS = {
 }
 
 
+ORNAMENT_SIGNS = {
+    "trill-mark": "trill",
+    "mordent": "mordent",
+    "inverted-mordent": "prall",
+    "turn": "turn",
+}
+
+
+def written_ornament(note: ET.Element) -> str | None:
+    # Vellum can show one explicit mark per attack. Ignore extensions
+    # (e.g. wavy-line), which must not introduce additional trills.
+    for notations in children(note, "notations"):
+        for ornaments in children(notations, "ornaments"):
+            for mark in ornaments:
+                sign = ORNAMENT_SIGNS.get(local_name(mark.tag))
+                if sign is not None:
+                    return sign
+    return None
+
+
 def written_rhythm(note, event_id: str, tuplet_state: dict[str, tuple[str, int, int]]) -> dict[str, object] | None:
     note_type = child_text(note, "type")
     if not note_type or note_type not in NOTE_TYPE_QUARTERS:
@@ -588,6 +608,9 @@ def normalize(
                     event["rhythmicNotation"] = rhythmic_notation
                 if event["type"] == "note":
                     event["pitch"] = pitch_text(item)
+                    ornament = written_ornament(item)
+                    if ornament is not None:
+                        event["ornament"] = ornament
                 if native_queues is not None:
                     evidence_key = (part_index, voice)
                     evidence_index = evidence_offsets[evidence_key]
