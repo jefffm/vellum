@@ -1,11 +1,22 @@
 import express from "express";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
-import { afterEach, describe, expect, it } from "vitest";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { targetConfiguration, type GuidedDeliverable } from "../../guided-start.js";
 import { GENERATED_ARTIFACT_POLICY_VERSION } from "../../lib/generated-artifact-security.js";
 import type { Deliverable } from "../../lib/music-domain.js";
-import type { WorkspaceStore } from "./workspace-store.js";
-import { createArrangementRestoreRoute } from "./arrangement-deliverable-route.js";
+import { WorkspaceStore } from "./workspace-store.js";
+import { ArrangementService } from "./arrangement-service.js";
+import { SourceImportService } from "./source-import-service.js";
+import { SubprocessError, type SubprocessRunner } from "./subprocess.js";
+import {
+  createArrangementCompileRoute,
+  createArrangementPreviewRoute,
+  createArrangementRestoreRoute,
+} from "./arrangement-deliverable-route.js";
 
 describe("saved arrangement artifact security", () => {
   const servers: Server[] = [];
@@ -19,6 +30,78 @@ describe("saved arrangement artifact security", () => {
           })
       )
     );
+  });
+
+  it("prepares and restores local tab without a compiler only for the 13-course reader", async ({
+    onTestFinished,
+  }) => {
+    const rootDirectory = mkdtempSync(path.join(tmpdir(), "vellum-lute-reader-"));
+    onTestFinished(() => rmSync(rootDirectory, { recursive: true, force: true }));
+    const store = new WorkspaceStore({ rootDirectory });
+    const lute = targetConfiguration("target.baroque-lute");
+    const guitar = targetConfiguration("target.classical-guitar");
+    const workspace = store.create({
+      title: "Reader",
+      brief: { targetConfigurations: [lute, guitar] },
+    });
+    const source = store.addSourceArtifact(workspace.id, {
+      filename: "bach-chorale-cmaj.xml",
+      mimeType: "application/vnd.recordare.musicxml+xml",
+      contentBase64: readFileSync("test/fixtures/bach-chorale-cmaj.xml", "base64"),
+      provenance: { license: "Public Domain" },
+    });
+    const { normalizedScore } = await new SourceImportService({ store }).import(
+      workspace.id,
+      source.id
+    );
+    const arrange = (targetConfigurationId: string) =>
+      new ArrangementService({ store }).createFaithfulReduction(workspace.id, {
+        normalizedScoreId: normalizedScore.id,
+        targetConfigurationId,
+      }).arrangementScore;
+    const run = vi.fn(async () => {
+      throw new SubprocessError("Sandbox unavailable");
+    });
+    const server = await listen(store, { run });
+    servers.push(server);
+    const base = `${serverUrl(server)}/api/workspaces/${workspace.id}/arrangements`;
+    const saved = arrange(lute.id);
+    const url = `${base}/${saved.id}`;
+    const post = (endpoint: string) => fetch(endpoint, { method: "POST" });
+    const response = await post(`${url}/compile?view=reader`);
+    expect(response.status).toBe(200);
+    const { data } = (await response.json()) as {
+      data: GuidedDeliverable["compiled"] & { source: string; deliverables: Deliverable[] };
+    };
+    expect(data.errors).toEqual([]);
+    expect(data.luteParams?.instrument_instance_digest).toBe(
+      lute.instrumentInstance!.contentDigest
+    );
+    expect(data.luteHands).toHaveLength(saved.events.length);
+    expect(data.deliverables.map((item) => item.kind)).toEqual(["lilypond"]);
+    expect(data.source).toContain('\\include "instruments/baroque-lute-13.ily"');
+    expect(
+      store.readDeliverableContent(workspace.id, data.deliverables[0]!.id).toString("utf8")
+    ).toBe(data.source);
+    expect(data.svg).toBeUndefined();
+    expect(data.pdf).toBeUndefined();
+    expect(data.midi).toBeUndefined();
+    expect((await fetch(`${url}/restore?view=reader`)).status).toBe(409);
+    const audio = await (await fetch(`${url}/audio-preview`)).json();
+    expect((await fetch(`${url}/restore`)).status).toBe(409);
+    const restored = await (await fetch(`${url}/restore?view=reader`)).json();
+    expect(restored.data.compiled).toEqual(data);
+    expect(restored.data.preview).toEqual(audio.data);
+    expect(run).not.toHaveBeenCalled();
+
+    await post(`${url}/compile`);
+    expect(run).toHaveBeenCalled();
+    run.mockClear();
+    const other = `${base}/${arrange(guitar.id).id}`;
+    await post(`${other}/compile?view=reader`);
+    expect(run).toHaveBeenCalled();
+    await fetch(`${other}/audio-preview`);
+    expect((await fetch(`${other}/restore?view=reader`)).status).toBe(409);
   });
 
   it("re-sanitizes a legacy persisted SVG before returning it to the workbench", async () => {
@@ -43,13 +126,13 @@ describe("saved arrangement artifact security", () => {
     expect(body.data.compiled.svg).not.toMatch(/<script|<a\b|onload|href=|textedit:/i);
   });
 
-  it("fails closed and requests regeneration for an invalid legacy preview", async () => {
+  it.each(["", "?view=reader"])("rejects an invalid saved SVG on restore%s", async (query) => {
     const { store, workspaceId, arrangementId } = fakeProjectionStore("<svg><g></svg>");
     const server = await listen(store);
     servers.push(server);
 
     const response = await fetch(
-      `${serverUrl(server)}/api/workspaces/${workspaceId}/arrangements/${arrangementId}/restore`
+      `${serverUrl(server)}/api/workspaces/${workspaceId}/arrangements/${arrangementId}/restore${query}`
     );
     const body = (await response.json()) as { error: string; code?: string };
 
@@ -113,8 +196,16 @@ function deliverable(kind: Deliverable["kind"], mimeType: string): Deliverable {
   };
 }
 
-async function listen(store: WorkspaceStore): Promise<Server> {
+async function listen(
+  store: WorkspaceStore,
+  runner?: Pick<SubprocessRunner, "run">
+): Promise<Server> {
   const app = express();
+  if (runner) {
+    const base = "/api/workspaces/:workspaceId/arrangements/:arrangementId";
+    app.post(`${base}/compile`, createArrangementCompileRoute(store, runner));
+    app.get(`${base}/audio-preview`, createArrangementPreviewRoute(store));
+  }
   app.get(
     "/api/workspaces/:workspaceId/arrangements/:arrangementId/restore",
     createArrangementRestoreRoute(store)

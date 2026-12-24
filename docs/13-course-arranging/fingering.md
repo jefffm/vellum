@@ -8,7 +8,7 @@
 - **Left hand** and **Right hand** control the finger marks independently. **Shifts** includes position changes, barrés and spread attacks. Thumb preparation appears with both **Shifts** and **Right hand** enabled. **Damping** names the courses to silence.
 - **Ornaments** works in every mode, including **Clean**. The MusicXML import recognizes trills, mordents, inverted mordents and turns. The lute part takes the first supported mark from the principal voice at an attack. Hiding a mark leaves the underlying fingering plan intact.
 - **Course 13** lets you display `13`, `6` or `?`. New guided scores use `13`. Older scores can open with `?`. This choice affects the sign alone and makes no claim about a manuscript’s practice.
-- **Download PDF** prints the current placements, mode, layers and course 13 sign. You can print a proposed change for a trial at the instrument before saving it. Choose **Saved** first to print the stored positions.
+- Choose **Print** or press **Ctrl+P** (**⌘P** on Mac). Pick a printer or **Save as PDF**. The complete part uses the current placements, mode, layers and course 13 sign. You can print a proposed change for a trial at the instrument before saving it. Choose **Saved** first to print the stored positions.
 
 The six lines run from course 1 at the top to course 6 at the bottom. The letter `a` means open and `b` means first fret. Read simultaneous basses below the staff from higher to lower course. Open courses 7–12 use `a`, `/a`, `//a`, `///a`, `4` and `5`. For example, `4b` means course 11 stopped at the first fret.
 
@@ -36,7 +36,7 @@ A diamond marks a whole note and a plain stem a half note. One flag means a quar
 | damp 8                                    | Silence course 8. A rest stroke may already stop the previous course in a descending bass.                                       |
 | roll or broken followed by course numbers | Follow the listed order within the chord. These are performance cues. For precise rhythmic offsets, enter separate timed events. |
 
-On screen a short curve marks a hold or left-hand slur. The PDF can spell out the hold, substitution or playing order. These are Vellum’s editorial conventions. The player decides how much resonance and articulation suits the passage.
+A short curve marks a hold or left-hand slur. Action cues can spell out the hold, substitution or playing order. These are Vellum’s editorial conventions. The player decides how much resonance and articulation suits the passage.
 
 ## Directing the planner
 
@@ -60,6 +60,8 @@ For an explicit [Weiss comparison](weiss.md), set `placement` to `weiss` on a pi
 
 ## Screen, print and manuscript editions
 
-The [responsive SVG reader](../../src/lute-sheet.ts) reflows the tab as the window or zoom changes. Selection and playback markers stay linked to the score events. [LilyPond](../../instruments/baroque-lute-13.ily) lays out the PDF on numbered pages, so line breaks and letterforms can differ.
+The [responsive SVG reader](../../src/lute-sheet.ts) reflows the tab as the window or zoom changes. Selection and playback markers stay linked to the score events. Print uses the same vector letters and reflows the entire piece for paper, independent of screen zoom, chat and selection. Each system stays together, including the basses and action cues. Switch off browser headers and footers in the print dialog if you see a URL or date.
+
+Guided 13-course scores open and print without running an external compiler. Vellum retains the source with the saved version. For the separate [LilyPond](../../instruments/baroque-lute-13.ily) layout, choose **Inspector → Download LilyPond PDF**. This optional export needs the LilyPond sandbox and can have different line breaks and letterforms.
 
 The MEI edition workspace uses Verovio. In a local check with Verovio `6.2.0-43f8060`, changing course 11 from open to first fret in a copy of the [diapason fixture](../../src/lib/mei-edition-fixtures.ts) produced the same SVG glyph reference, `EBE4`, in both cases. The arrangement reader and PDF distinguish `4` from `4b`.

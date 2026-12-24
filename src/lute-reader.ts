@@ -7,7 +7,12 @@ import type { ArrangementPosition } from "./lib/music-domain.js";
 import { loadBrowserProfile } from "./lib/browser-profiles.js";
 import { InstrumentModel } from "./lib/instrument-model.js";
 import { mountLuteAlternatives } from "./lute-alternatives.js";
-import { createLuteSheet, type SheetSettings, type LuteLayers } from "./lute-sheet.js";
+import {
+  createLuteSheet,
+  printSystems,
+  type SheetSettings,
+  type LuteLayers,
+} from "./lute-sheet.js";
 import { compileTool, engraveTool } from "./server-tools.js";
 import "./lute-reader.css";
 
@@ -17,7 +22,7 @@ const toolbar = `
     <button type="button" data-chat aria-expanded="false">Chat &amp; projects</button>
     <div class="lute-tools"></div>
     <button type="button" data-inspect aria-expanded="false" aria-controls="lute-inspector">Inspector</button>
-    <button type="button" data-print>Download PDF</button>
+    <button type="button" data-print>Print</button>
   </div>
   <div class="lute-tools-row">
     <div class="lute-options" aria-label="Fingering">
@@ -332,10 +337,42 @@ export function installLuteReader(panel: HTMLElement, deliverable: GuidedDeliver
       edited
     );
   };
-  get("[data-print]").onclick = async () => {
-    const button = get("[data-print]");
+  // beforeprint also runs for the browser menu and Cmd/Ctrl+P. Build
+  // from the current hand plan, never the clipped or zoomed viewport.
+  const paper = document.createElement("article");
+  paper.className = "lute-print";
+  const clearPaper = () => paper.remove();
+  const { signal } = life;
+  window.addEventListener(
+    "beforeprint",
+    () => {
+      if (!shell.isConnected) return;
+      const header = document.createElement("header");
+      const title = document.createElement("h1");
+      title.textContent = name;
+      const tuning = document.createElement("div");
+      tuning.textContent = get("[data-tuning]").textContent;
+      const bass = document.createElement("div");
+      bass.textContent = `Courses 7–13   ${get(".lute-diapasons strong").textContent}`;
+      header.append(title, tuning, bass);
+      paper.replaceChildren(header, ...printSystems(current.params, current.hands, settings));
+      document.body.append(paper);
+    },
+    { signal }
+  );
+  window.addEventListener("afterprint", clearPaper, { signal });
+  signal.addEventListener("abort", clearPaper, { once: true });
+  get("[data-print]").onclick = () => window.print();
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.dataset.lilypondPdf = "";
+  button.textContent = "Download LilyPond PDF";
+  const exportStatus = document.createElement("output");
+  button.title = "Compile a separate edition using LilyPond";
+  inspector.querySelector(".artifact-preview-meta")?.after(button, exportStatus);
+  button.onclick = async () => {
     button.disabled = true;
-    const { signal } = life;
     const snapshot = {
       ...current.params,
       course_13_sign: settings.sign,
@@ -343,7 +380,7 @@ export function installLuteReader(panel: HTMLElement, deliverable: GuidedDeliver
       fingering: settings.mode,
     };
     button.textContent = "Preparing PDF…";
-    status("");
+    exportStatus.textContent = "";
     try {
       const engraving = await engraveTool.execute("print", snapshot, signal);
       if (!engraving.details?.source) throw new Error("Cannot engrave these positions.");
@@ -361,10 +398,11 @@ export function installLuteReader(panel: HTMLElement, deliverable: GuidedDeliver
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href));
     } catch (error) {
-      if (!signal.aborted) status(error instanceof Error ? error.message : "PDF unavailable.");
+      if (!signal.aborted)
+        exportStatus.textContent = error instanceof Error ? error.message : "PDF unavailable.";
     } finally {
       button.disabled = false;
-      button.textContent = "Download PDF";
+      button.textContent = "Download LilyPond PDF";
     }
   };
   const head = get(".lute-shape-head"),

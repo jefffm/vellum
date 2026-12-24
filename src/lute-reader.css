@@ -410,10 +410,7 @@ body:has(.lute-reader:not(.with-chat)) #vellum-launcher-bar,
 }
 .lute-sheet .lute-lh,
 .lute-sheet .lute-rh {
-  paint-order: stroke;
-  stroke: var(--paper);
-  stroke-linejoin: round;
-  stroke-width: 4px;
+  stroke: none;
 }
 .lute-sheet .lute-lh {
   font: 600 13px system-ui;
@@ -618,5 +615,94 @@ body:has(.lute-reader:not(.with-chat)) #vellum-launcher-bar,
     z-index: 44;
     background: #163c38;
     color: white;
+  }
+}
+
+/* The page margins follow the existing French edition. Leave paper size
+   and orientation to the player's printer. */
+.lute-print {
+  display: none;
+}
+@page lute-part {
+  margin: 12mm 15mm;
+  @bottom-center {
+    content: counter(page);
+    font:
+      10pt Georgia,
+      serif;
+  }
+}
+@media print {
+  html:has(body > .lute-print),
+  body:has(> .lute-print) {
+    page: lute-part;
+    display: block !important;
+    width: auto !important;
+    height: auto !important;
+    min-width: 0;
+    overflow: visible !important;
+    color-scheme: light;
+    background: white;
+    padding: 0;
+    margin: 0;
+  }
+  body:has(> .lute-print) > :not(.lute-print) {
+    display: none !important;
+  }
+  .lute-print {
+    display: block;
+    color: black;
+    --paper: white;
+    --muted: black;
+    --sea: black;
+    --rust: black;
+    font:
+      10pt/1.35 Georgia,
+      serif;
+  }
+  .lute-print header {
+    break-after: avoid;
+    break-inside: avoid;
+    text-align: center;
+    margin-bottom: 5mm;
+    overflow-wrap: anywhere;
+  }
+  .lute-print h1 {
+    font:
+      normal 21pt/1.2 Georgia,
+      serif;
+    margin: 0 0 2mm;
+  }
+  .lute-print header div:last-child {
+    word-spacing: 0.15em;
+  }
+  .lute-print .lute-sheet {
+    display: block;
+    width: 100%;
+    height: auto;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    print-color-adjust: exact;
+  }
+  .lute-print .lute-rule {
+    stroke: #555;
+  }
+  .lute-print .lute-number,
+  .lute-print .lute-small,
+  .lute-print .lute-cue,
+  .lute-print .lute-rest {
+    font:
+      14px Georgia,
+      serif;
+    fill: black;
+  }
+  .lute-print .lute-lh {
+    font-size: 15px;
+  }
+  .lute-print .lute-rh {
+    font-size: 19px;
+  }
+  .lute-print .lute-held {
+    opacity: 1;
   }
 }

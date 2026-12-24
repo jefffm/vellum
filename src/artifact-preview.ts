@@ -114,7 +114,7 @@ function formatCompileMeta(details: CompileResult): string {
   return parts.length > 0 ? parts.join(" · ") : "Compiled successfully";
 }
 
-function createPreviewShell(document: Document, details: CompileResult): HTMLElement {
+function createPreviewShell(document: Document, description: string): HTMLElement {
   const shell = document.createElement("section");
   shell.className = "artifact-preview-shell";
 
@@ -128,7 +128,7 @@ function createPreviewShell(document: Document, details: CompileResult): HTMLEle
   title.textContent = "Score preview";
   const meta = document.createElement("p");
   meta.className = "artifact-preview-meta";
-  meta.textContent = formatCompileMeta(details);
+  meta.textContent = description;
   heading.append(eyebrow, title, meta);
 
   const controls = document.createElement("div");
@@ -228,10 +228,29 @@ function renderUnavailable(container: HTMLElement, message: string): void {
 export function renderCompilePreview(panel: HTMLElement, details: CompileResult): boolean {
   if (details.errors.length > 0 || (!details.svg && !details.pdf)) return false;
 
+  return mountPreview(panel, formatCompileMeta(details), (content) => {
+    if (details.svg) mountSafeNotationSvg(content, details.svg);
+    else mountIsolatedPdf(content, details.pdf!, panel);
+  });
+}
+
+// The lute reader draws into an empty local SVG. No serialized markup
+// is accepted through this path.
+export function renderLuteFrame(panel: HTMLElement) {
+  return mountPreview(panel, "Printable French tablature", (content) => {
+    content.append(panel.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "svg"));
+  });
+}
+
+function mountPreview(
+  panel: HTMLElement,
+  description: string,
+  mount: (content: HTMLElement) => void
+): boolean {
   disposeArtifactPreview(panel);
   panel.replaceChildren();
   panel.dataset.preview = "compile";
-  const shell = createPreviewShell(panel.ownerDocument, details);
+  const shell = createPreviewShell(panel.ownerDocument, description);
   panel.append(shell);
   const content = shell.querySelector<HTMLElement>(".artifact-preview-content");
   if (!content) {
@@ -241,8 +260,7 @@ export function renderCompilePreview(panel: HTMLElement, details: CompileResult)
   }
 
   try {
-    if (details.svg) mountSafeNotationSvg(content, details.svg);
-    else mountIsolatedPdf(content, details.pdf!, panel);
+    mount(content);
   } catch {
     renderUnavailable(
       content,

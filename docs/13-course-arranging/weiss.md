@@ -2,7 +2,7 @@
 
 Choose **Weiss comparison** below the tab in a saved 13-course arrangement. Vellum reconsiders eligible positions on courses 1–6, keeping the pitches, rhythm and existing bass positions. It checks the hands across the phrase. The comparison lists each changed pitch with its old and proposed course and fret. Use **Show change** or **Next change** to find it on the page. **Saved** returns to the stored positions.
 
-To try just one grip, select a note or chord and choose a [shape](fingering.md#try-a-shape-and-save-a-version) beside **Saved shape**. Each comparison starts from the saved score. Playback and loops follow that version. **Download PDF** prints the visible proposal with the current marks. To adopt a proposal, choose **Review as new version**, check all changed positions, enter a rationale and choose **Save as new version** after validation.
+To try just one grip, select a note or chord and choose a [shape](fingering.md#try-a-shape-and-save-a-version) beside **Saved shape**. Each comparison starts from the saved score. Playback and loops follow that version. Choose **Print** to try the visible proposal with the current marks. To adopt a proposal, choose **Review as new version**, check all changed positions, enter a rationale and choose **Save as new version** after validation.
 
 For direct `engrave` calls, set `placement` to `weiss` on `baroque-lute-13` and supply pitch inputs wherever a change of course is welcome. Explicit positions stay fixed. The default `ergonomic` setting uses hand rules alone.
 

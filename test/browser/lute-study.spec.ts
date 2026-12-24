@@ -4,6 +4,11 @@ import path from "node:path";
 test("reads, prints and versions lute fingerings without replacing the saved score", async ({
   page,
 }) => {
+  const projections: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.endsWith("/compile")) projections.push(url.pathname + url.search);
+  });
   await page.goto("/");
   const guided = page.locator("#guided-start");
   await guided
@@ -64,17 +69,38 @@ test("reads, prints and versions lute fingerings without replacing the saved sco
   await expect(panel.locator("[data-change-text]")).toContainText("F4");
   expect(await events.nth(2).boundingBox()).toEqual(original);
   await expect(panel).toHaveAttribute("data-arrangement-id", parent!);
+  // Preview a different shape and hide one hand. Print must snapshot that
+  // exact reading, without an engraving request or the editing controls.
+  await panel.locator("[data-layer=right]").uncheck();
+  await page.evaluate(() => {
+    window.print = () => window.dispatchEvent(new Event("beforeprint"));
+  });
+  await panel.getByRole("button", { name: "Print", exact: true }).click();
+  const paper = page.locator("body > .lute-print");
+  await expect(paper.locator("h1")).toHaveText("Lute placement comparison");
+  await expect(paper.locator("[data-course]").nth(2)).toHaveAttribute("data-course", "1");
+  await expect(paper.locator(".lute-rh, .lute-hit, .lute-moved, button")).toHaveCount(0);
+  await expect(paper.locator(".lute-lh").first()).toBeAttached();
+  await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  await expect(paper).toHaveCount(0);
+  await panel.locator("[data-layer=right]").check();
   await panel.locator("[data-placement=saved]").click();
   await expect(position).toHaveAttribute("data-fret", "3");
+  const printed = await page.pdf({ format: "Letter", path: test.info().outputPath("reader.pdf") });
+  expect(printed.toString("ascii", 0, 4)).toBe("%PDF");
+  await expect(paper).toHaveCount(0);
+  expect(projections).toEqual([expect.stringMatching(/\/compile\?view=reader$/)]);
+  await panel.locator("[data-inspect]").click();
   const download = page.waitForEvent("download");
   const print = page.waitForResponse((r) => r.url().endsWith("/api/compile"));
-  await panel.locator("[data-print]").click();
+  await panel.locator("[data-lilypond-pdf]").click();
   const body = await (await print).json();
   expect(body.data?.errors, JSON.stringify(body.error)).toEqual([]);
   expect(body.data?.pdf).toMatch(/^JVBER/);
   const pdf = await download;
   expect(pdf.suggestedFilename()).toMatch(/study\.pdf$/);
   await pdf.saveAs(test.info().outputPath("study.pdf"));
+  await panel.locator(".lute-hide-inspector").click();
 
   await page.setViewportSize({ width: 390, height: 820 });
   await expect

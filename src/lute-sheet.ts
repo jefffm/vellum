@@ -131,7 +131,15 @@ function drawAttack(
     if (note.held || note.slur)
       path(noteGroup, `M${x - width / 2 - 16} ${y + 3}q7 8 14 0`, "lute-stem");
     if (marked && layers.left && note.left && (study || note.showLeft || note.substituteFrom)) {
-      label(noteGroup, x - width / 2 - 7, y - 2, String(note.left), "lute-lh");
+      if (!bass)
+        svgNode(noteGroup, "rect", {
+          class: "lute-paper",
+          x: x - width / 2 - 17,
+          y: y - 2,
+          width: 17,
+          height: 4,
+        });
+      label(noteGroup, x - width / 2 - 9, y - 2, String(note.left), "lute-lh");
     }
     if (
       marked &&
@@ -141,7 +149,15 @@ function drawAttack(
       note.right &&
       (study || note.showRight)
     ) {
-      label(noteGroup, x + width / 2 + 8, y + 6, note.right, "lute-rh");
+      if (!bass)
+        svgNode(noteGroup, "rect", {
+          class: "lute-paper",
+          x: x + width / 2,
+          y: y - 2,
+          width: 22,
+          height: 4,
+        });
+      label(noteGroup, x + width / 2 + 12, y + 6, note.right, "lute-rh");
     }
   }
   if ((event.type === "note" || event.type === "chord") && event.ornament && layers.ornaments)
@@ -220,6 +236,130 @@ function systems(slots: Slot[], width: number) {
   return result;
 }
 
+function eventSlots(params: EngraveParams, svg?: SVGSVGElement) {
+  const slots: Slot[] = [];
+  for (const [b, bar] of params.bars.entries()) {
+    for (const [index, event] of bar.events.entries()) {
+      const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      if (svg) {
+        svg.append(group);
+        group.classList.add("vellum-score-event");
+        if (event.event_id) group.dataset.arrangementEventId = event.event_id;
+        if (event.measure_id) group.dataset.measureId = event.measure_id;
+      }
+      slots.push({ bar: b, index, event, flat: slots.length, group });
+    }
+  }
+
+  return slots;
+}
+
+function drawSystem(
+  { slots: row, units }: System,
+  rules: SVGGElement,
+  w: number,
+  y: number,
+  params: EngraveParams,
+  hands: FingeringEvent[],
+  settings: SheetSettings,
+  screen?: { original: FingeringEvent[]; changes: Set<number> }
+) {
+  const original = screen?.original ?? hands;
+  const staff = y + (screen ? 96 : 86),
+    rhythmBase = staff - 30;
+  const bassDepth = Math.max(
+    1,
+    ...row.map((s) =>
+      Math.max(
+        original[s.flat].notes.filter((n) => n.course > 6).length,
+        hands[s.flat].notes.filter((n) => n.course > 6).length
+      )
+    )
+  );
+  const actionsY = staff + space * (5 + bassDepth) + 25;
+  // Keep the next system stationary when hand layers or upper
+  // placements change. A shift can coincide with thumb preparation
+  // or damping. Holds, a spread attack and a barré need their own rows.
+  let cueLines = !screen
+    ? 0
+    : Math.max(
+        ...row.map(({ flat }) => {
+          const { notes, attack } = original[flat];
+          const canBarre = notes.filter((n) => n.course <= 6 || n.fret > 0).length > 1;
+          return (
+            2 +
+            Number(canBarre) +
+            Number(attack !== "together") +
+            notes.filter((n) => n.held || n.slur).length
+          );
+        })
+      );
+  const meter = params.bars[row[0].bar].time ?? (row[0].flat === 0 ? params.time : undefined);
+  let x = padding + (meter ? meterWidth : 0);
+  const fillStep = (w - padding - x) / units;
+  const step = screen ? Math.min(column * 1.65, fillStep) : fillStep;
+  const end = x + step * units;
+  for (let course = 0; course < 6; course++)
+    path(rules, `M${padding} ${staff + course * space} H${end}`, "lute-rule");
+  path(rules, `M${padding} ${staff}v${space * 5} M${end} ${staff}v${space * 5}`, "lute-bar");
+  if (meter) {
+    svgNode(rules, "rect", {
+      class: "lute-paper",
+      x: padding + 3,
+      y: staff + space * 1.5,
+      width: meterWidth - 6,
+      height: 2 * space,
+    });
+    meter
+      .split("/")
+      .forEach((n, i) =>
+        label(rules, padding + meterWidth / 2, staff + space * (2 + i) + 5, n, "lute-meter")
+      );
+  }
+  let prev: EngraveMusicEvent | undefined;
+  for (const [order, slot] of row.entries()) {
+    const { bar, index, event, group, flat } = slot;
+    const dx = step * (index === 0 ? 1.28 : 1),
+      center = x + dx / 2;
+
+    if (index === 0 || order === 0) {
+      if (order !== 0) path(rules, `M${x} ${staff}v${space * 5}`, "lute-bar");
+      label(rules, center, y + 15, bar + 1 + (index === 0 ? "" : " cont."), "lute-number");
+      if (index === 0 && order !== 0 && params.bars[bar].time)
+        label(rules, center - 22, rhythmBase - 6, params.bars[bar].time!, "lute-small");
+    }
+    group.replaceChildren();
+    if (screen) {
+      group.classList.toggle("lute-changed", screen.changes.has(flat));
+      svgNode(group, "rect", {
+        x: x + 1,
+        y: y + 20,
+        width: dx - 2,
+        height: actionsY - y - 27,
+        rx: 6,
+        class: "lute-hit",
+      });
+    }
+    if (
+      order === 0 ||
+      index === 0 ||
+      event.duration !== prev?.duration ||
+      event.type === "rest" ||
+      prev?.type === "rest" ||
+      event.tuplet_start ||
+      prev?.tuplet_end
+    )
+      rhythm(group, event, center, rhythmBase);
+    cueLines = Math.max(
+      cueLines,
+      drawAttack(group, event, hands[flat], original[flat], center, staff, settings, actionsY)
+    );
+    x += dx;
+    prev = event;
+  }
+  return actionsY + cueLines * 15 + 6;
+}
+
 // Keep the same SVG and event groups through reflow so keyboard focus,
 // selection, playback markers and source lineage retain their identity.
 export function createLuteSheet(
@@ -233,18 +373,9 @@ export function createLuteSheet(
   svg.classList.add("lute-sheet");
   svg.setAttribute("aria-label", "French tablature · 13-course lute");
   const rules = svgNode(svg, "g", { "aria-hidden": "true" });
-  const slots: Slot[] = [];
+  const slots = eventSlots(params, svg);
   let layoutWidth = 0;
   let rows: System[] = [];
-  for (const [b, bar] of params.bars.entries()) {
-    for (const [index, event] of bar.events.entries()) {
-      const group = svgNode(svg, "g", { class: "vellum-score-event" });
-      if (event.event_id) group.dataset.arrangementEventId = event.event_id;
-      if (event.measure_id) group.dataset.measureId = event.measure_id;
-      slots.push({ bar: b, index, event, flat: slots.length, group });
-    }
-  }
-
   return function draw(
     width: number,
     hands: FingeringEvent[],
@@ -258,89 +389,30 @@ export function createLuteSheet(
     }
     rules.replaceChildren();
     let y = 0;
-    for (const { slots: row, units } of rows) {
-      const staff = y + 96,
-        rhythmBase = staff - 30;
-      const bassDepth = Math.max(
-        1,
-        ...row.map((s) =>
-          Math.max(
-            original[s.flat].notes.filter((n) => n.course > 6).length,
-            hands[s.flat].notes.filter((n) => n.course > 6).length
-          )
-        )
-      );
-      const actionsY = staff + space * (5 + bassDepth) + 25;
-      // Keep the next system stationary when hand layers or upper
-      // placements change. A shift can coincide with thumb preparation
-      // or damping. Holds, a spread attack and a barré need their own rows.
-      let cueLines = Math.max(
-        ...row.map(({ flat }) => {
-          const { notes, attack } = original[flat];
-          const canBarre = notes.filter((n) => n.course <= 6 || n.fret > 0).length > 1;
-          return (
-            2 +
-            Number(canBarre) +
-            Number(attack !== "together") +
-            notes.filter((n) => n.held || n.slur).length
-          );
-        })
-      );
-      const meter = params.bars[row[0].bar].time ?? (row[0].flat === 0 ? params.time : undefined);
-      let x = padding + (meter ? meterWidth : 0);
-      const step = Math.min(column * 1.65, (w - padding - x) / units);
-      const end = x + step * units;
-      for (let course = 0; course < 6; course++)
-        path(rules, `M${padding} ${staff + course * space} H${end}`, "lute-rule");
-      path(rules, `M${padding} ${staff}v${space * 5} M${end} ${staff}v${space * 5}`, "lute-bar");
-      if (meter)
-        meter
-          .split("/")
-          .forEach((n, i) =>
-            label(rules, padding + meterWidth / 2, staff + space * (2 + i) + 5, n, "lute-meter")
-          );
-      let prev: EngraveMusicEvent | undefined;
-      for (const [order, slot] of row.entries()) {
-        const { bar, index, event, group, flat } = slot;
-        const dx = step * (index === 0 ? 1.28 : 1),
-          center = x + dx / 2;
-        const changed = changes.has(flat);
-        if (index === 0 || order === 0) {
-          if (order !== 0) path(rules, `M${x} ${staff}v${space * 5}`, "lute-bar");
-          label(rules, center, y + 15, bar + 1 + (index === 0 ? "" : " cont."), "lute-number");
-          if (index === 0 && order !== 0 && params.bars[bar].time)
-            label(rules, center - 22, rhythmBase - 6, params.bars[bar].time!, "lute-small");
-        }
-        group.replaceChildren();
-        group.classList.toggle("lute-changed", changed);
-        svgNode(group, "rect", {
-          x: x + 1,
-          y: y + 20,
-          width: dx - 2,
-          height: actionsY - y - 27,
-          rx: 6,
-          class: "lute-hit",
-        });
-        if (
-          order === 0 ||
-          index === 0 ||
-          event.duration !== prev?.duration ||
-          event.type === "rest" ||
-          prev?.type === "rest" ||
-          event.tuplet_start ||
-          prev?.tuplet_end
-        )
-          rhythm(group, event, center, rhythmBase);
-        cueLines = Math.max(
-          cueLines,
-          drawAttack(group, event, hands[flat], original[flat], center, staff, settings, actionsY)
-        );
-        x += dx;
-        prev = event;
-      }
-      y = actionsY + cueLines * 15 + 6;
-    }
+    for (const row of rows)
+      y = drawSystem(row, rules, w, y, params, hands, settings, { original, changes });
+
     svg.setAttribute("viewBox", `0 0 ${w} ${y}`);
     svg.dataset.systems = String(rows.length);
   };
+}
+
+/** Reflow the complete reading at paper scale. Each system is one unbroken
+ * vector image, so the browser can paginate for the selected printer. */
+export function printSystems(
+  params: EngraveParams,
+  hands: FingeringEvent[],
+  settings: SheetSettings
+) {
+  // 4.5 mm between course lines across the 180 mm text area on A4.
+  const width = (space * 180) / 4.5;
+  return systems(eventSlots(params), width).map((row) => {
+    const system = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    system.classList.add("lute-sheet");
+    const rules = svgNode(system, "g");
+    const height = drawSystem(row, rules, width, 0, params, hands, settings);
+    for (const slot of row.slots) system.append(slot.group);
+    system.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    return system;
+  });
 }

@@ -52,10 +52,11 @@ import {
   installVersionNavigator,
   installTransformationReport,
   installGuidedStart,
+  projectionQuery,
   type GuidedDeliverable,
 } from "./guided-start.js";
 import { vellumStreamProxy } from "./lib/vellum-stream-proxy.js";
-import { renderCompilePreview } from "./artifact-preview.js";
+import { renderCompilePreview, renderLuteFrame } from "./artifact-preview.js";
 import { isCompatibleRuntimeHealth, VELLUM_API_SCHEMA_VERSION } from "./lib/runtime-contract.js";
 import { completeArtifactHandoff } from "./lib/artifact-handoff.js";
 import { installMeiEditionProofLauncher } from "./mei-edition-surface.js";
@@ -473,7 +474,7 @@ async function loadGuidedDeliverable(
   if (!arrangement.arrangementPlanId)
     throw new Error(`Arrangement Score has no persisted plan: ${arrangementId}`);
   const [projections, analysis, plan, workspace] = await Promise.all([
-    loadSavedProjections(workspaceId, arrangementId),
+    loadSavedProjections(workspaceId, arrangementId, arrangement.targetConfiguration),
     browserApi<GuidedDeliverable["analysis"]>(
       `/api/workspaces/${workspaceId}/analyses/${arrangement.analysisRecordId}`
     ),
@@ -512,18 +513,23 @@ async function loadGuidedDeliverable(
   };
 }
 
-async function loadSavedProjections(workspaceId: string, arrangementId: string) {
+async function loadSavedProjections(
+  workspaceId: string,
+  arrangementId: string,
+  target: TargetConfiguration
+) {
+  const query = projectionQuery(target);
   try {
     return await browserApi<{
       compiled: CompileResult & { deliverables: GuidedDeliverable["deliverables"] };
       preview: import("./lib/audio-preview.js").AudioPreview & {
         deliverable: GuidedDeliverable["deliverables"][number];
       };
-    }>(`/api/workspaces/${workspaceId}/arrangements/${arrangementId}/restore`);
+    }>(`/api/workspaces/${workspaceId}/arrangements/${arrangementId}/restore${query}`);
   } catch {
     const [compiled, preview] = await Promise.all([
       browserApi<CompileResult & { deliverables: GuidedDeliverable["deliverables"] }>(
-        `/api/workspaces/${workspaceId}/arrangements/${arrangementId}/compile`,
+        `/api/workspaces/${workspaceId}/arrangements/${arrangementId}/compile${query}`,
         { method: "POST" }
       ),
       browserApi<
@@ -605,7 +611,14 @@ function renderGuidedDeliverables(
   versionParent?: GuidedDeliverable
 ): void {
   const render = (deliverable: GuidedDeliverable) => {
-    if (!renderCompilePreview(panel, deliverable.compiled)) return;
+    const { luteParams, luteHands, errors } = deliverable.compiled;
+    const localTab =
+      luteParams?.instrument === "baroque-lute-13" &&
+      luteHands?.length &&
+      !errors.length &&
+      luteHands.length === luteParams.bars.reduce((count, bar) => count + bar.events.length, 0);
+    if (!(localTab ? renderLuteFrame(panel) : renderCompilePreview(panel, deliverable.compiled)))
+      return;
     panel.dataset.workspaceId = deliverable.workspaceId;
     panel.dataset.arrangementId = deliverable.arrangementScoreId;
     panel.dataset.arrangementVersion = String(deliverable.arrangementScoreVersion);
@@ -626,7 +639,7 @@ function renderGuidedDeliverables(
       label.append(select);
       header.append(label);
     }
-    const reader = installLuteReader(panel, deliverable);
+    const reader = localTab ? installLuteReader(panel, deliverable) : undefined;
     installAudioPreviewControls(panel, deliverable.preview);
     installNotationSelection(panel, deliverable);
     installSourceLineageWorkspace(panel, deliverable);

@@ -12,6 +12,7 @@ import { engrave } from "./engrave.js";
 import { WorkspaceStore } from "./workspace-store.js";
 import { persistDeliverable } from "./deliverable-service.js";
 import type { Deliverable } from "../../lib/music-domain.js";
+import type { CompileResult } from "../../types.js";
 import { ApiRouteError } from "./create-route.js";
 import { createNodeGeneratedArtifactSecurity } from "./generated-artifact-security-node.js";
 import { PodmanLilyPondRunner } from "./podman-lilypond-runner.js";
@@ -68,8 +69,18 @@ export function createArrangementRestoreRoute(store = new WorkspaceStore()): Req
         .map((id) => store.getDeliverable(workspaceId, id))
         .filter((item) => item.arrangementScoreId === arrangementId);
       const byKind = new Map(deliverables.map((item) => [item.kind, item]));
-      const required = ["lilypond", "browser_preview", "audio_preview"] as const;
-      if (required.some((kind) => !byKind.has(kind))) {
+      const preview = byKind.get("browser_preview");
+      // A reader-only projection has the real source and audio, but no SVG.
+      // Resolve the instrument from the saved score before waiving the preview.
+      const readerScore =
+        !preview && request.query.view === "reader" && byKind.has("lilypond")
+          ? store.getArrangementScore(workspaceId, arrangementId)
+          : undefined;
+      if (
+        !byKind.has("lilypond") ||
+        !byKind.has("audio_preview") ||
+        (!preview && readerScore?.targetConfiguration.instrumentId !== "baroque-lute-13")
+      ) {
         throw new ApiRouteError(
           "This Arrangement Score version does not yet have a complete saved projection set",
           409,
@@ -82,20 +93,22 @@ export function createArrangementRestoreRoute(store = new WorkspaceStore()): Req
         byKind.has(kind)
           ? store.readDeliverableContent(workspaceId, byKind.get(kind)!.id).toString("base64")
           : undefined;
-      let svg: string;
-      try {
-        svg = generatedArtifactSecurity.sanitizeNotationSvg(text("browser_preview")).markup;
-      } catch {
-        throw new ApiRouteError(
-          "The saved browser preview predates the active artifact policy and must be regenerated",
-          409,
-          "conflict"
-        );
+      let svg: string | undefined;
+      if (preview) {
+        try {
+          svg = generatedArtifactSecurity.sanitizeNotationSvg(text("browser_preview")).markup;
+        } catch {
+          throw new ApiRouteError(
+            "The saved browser preview predates the active artifact policy and must be regenerated",
+            409,
+            "conflict"
+          );
+        }
       }
       const arrangement =
-        byKind.get("browser_preview")!.notationLayout === "french-letter-tablature"
+        preview?.notationLayout === "french-letter-tablature"
           ? store.getArrangementScore(workspaceId, arrangementId)
-          : undefined;
+          : readerScore;
       const luteParams =
         arrangement?.targetConfiguration.instrumentId === "baroque-lute-13"
           ? arrangementToEngraveParams(
@@ -115,7 +128,7 @@ export function createArrangementRestoreRoute(store = new WorkspaceStore()): Req
             luteHands: luteParams ? engrave(luteParams).fingering : undefined,
             source: text("lilypond"),
             svg,
-            artifactPolicyVersion: generatedArtifactSecurity.policyVersion,
+            artifactPolicyVersion: svg ? generatedArtifactSecurity.policyVersion : undefined,
             pdf: base64("pdf"),
             midi: base64("midi"),
             errors: [],
@@ -167,7 +180,10 @@ export function createArrangementCompileRoute(
                 arrangement.events.some((event) => event.role === "source_voice")
               ? imitativeArrangementToLilyPond(arrangement, score)
               : (lute ?? engrave(arrangementToEngraveParams(arrangement, score))).source;
-          const compiled = await compileLilyPond({ source, format: "both" }, runner, 60_000);
+          const compiled: CompileResult =
+            lute && request.query.view === "reader"
+              ? { errors: [] }
+              : await compileLilyPond({ source, format: "both" }, runner, 60_000);
           const deliverables = [
             persistDeliverable(store, workspaceId, arrangement, {
               kind: "lilypond",
