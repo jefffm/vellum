@@ -31,6 +31,7 @@ import {
   getInstrumentLyVars,
   validateTemplateId,
 } from "../../lib/instrument-registry.js";
+import { weissWeights } from "../../lib/weiss-weights.js";
 import { planLuteFingering, FingeringError } from "../../lib/lute-phrase.js";
 import { applyLuteMarks } from "./lute-marks.js";
 import type { Voicing } from "../../types.js";
@@ -179,6 +180,14 @@ export function validateEvents(
   const errors: ValidationDetail[] = [];
   const warnings: string[] = [];
   const maxStretch = model.maxStretch();
+
+  if (!lute && params.placement !== undefined) {
+    errors.push({
+      bar: 0,
+      field: "placement",
+      message: "Placement styles are supported on baroque-lute-13 only.",
+    });
+  }
 
   if (!lute && params.fingering !== undefined) {
     errors.push({
@@ -797,7 +806,8 @@ export function engrave(params: EngraveParams): EngraveResult {
   let fingering: EngraveResult["fingering"];
   if (params.instrument === "baroque-lute-13") {
     try {
-      fingering = planLuteFingering(params, model, voicings);
+      const weights = params.placement === "weiss" ? weissWeights : null;
+      fingering = planLuteFingering(params, model, voicings, weights);
     } catch (error) {
       if (!(error instanceof FingeringError)) throw error;
       throw new EngraveValidationError(error.message, [

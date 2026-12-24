@@ -1,10 +1,13 @@
 # Fingering for the 13-course lute
 
-Attach your MusicXML and ask Vellum to arrange the piece in French tab. For a useful first pass, try this request.
+Import MusicXML in the guided workflow and select the 13-course Baroque lute. Click **Fingering** in the score preview to open a separate view. The saved arrangement, playback and selection stay intact.
 
-> Keep the melody and moving bass. Leave the diapasons open wherever possible. Give me Study fingering for both hands. Tell me where I need to change position or damp a bass.
+- **Clean** shows the tab alone.
+- **Editorial** highlights pinned fingers, shifts, barrés, ornaments, unusual thumb use and other decisions.
+- **Study** shows the full plan.
+- **Compare Weiss placement on courses 1–6** lets the planner try alternative placements for the same pitches. The bass courses remain fixed. Clear the checkbox to return to the saved placements.
 
-Open **Fingering** in the score preview to switch views. **Clean** shows the tab alone. **Editorial** highlights pinned fingers, shifts, barrés, ornaments, unusual thumb use and other decisions. **Study** shows the full plan. Each view uses the same music, tuning, locks and deterministic search. The selector changes the preview only. Ask for the desired mode when requesting a new engraved file. The control is available when the agent compiles the structured 13-course engraving by its returned reference.
+The same view modes are available for a structured 13-course engraving compiled using its returned reference. Direct engraving keeps explicit position inputs fixed.
 
 ## Reading a mark
 
@@ -35,8 +38,8 @@ Supply the whole phrase to `engrave` with `instrument: "baroque-lute-13"` and th
 
 ## What the search knows
 
-The [phrase planner](../../src/lib/lute-phrase.ts) searches paths through both hands together. It first tries the fewest fretted diapasons available at each event. If that cannot satisfy the phrase, it searches the other playable shapes too. Courses 7–11 are available as a fallback. Courses 12–13 are always open. Each new stopped bass is identified in the engraving warnings.
+The [phrase planner](../../src/lib/lute-phrase.ts) searches paths through both hands together. It first tries the fewest fretted diapasons available at each event. If that cannot satisfy the phrase, it searches the other playable shapes too. In the player profile, courses 7–11 are available as a fallback. The existing guided instrument instance keeps all seven basses open. Courses 12–13 are always open. Each new stopped bass is identified in the engraving warnings.
 
 The [left hand](../../src/lib/lute-left.ts) accounts for continued contact, available fingers for ornaments, changes of position and a contiguous barré per shape. The [right hand](../../src/lib/lute-right.ts) uses the voice roles, meter, plucking order, alternation, crossings and thumb travel. Actual plucking preferences can be overridden. Preparation and damping are suggested after the fingering path is chosen. Explicit ties protect intentional sustains.
 
-This is a rule-based starting point informed by [playing practice](idiom-sources.md). A player still needs to judge reach, tempo, damping and tone. The planner does not simulate hand anatomy or learn from edits. A manual correction applies to the current engraving. No historical scores or trained weights are bundled.
+For an explicit [Weiss comparison](weiss.md), set `placement: "weiss"` on a pitch-based engraving. Vellum learned how to rank course and fret choices on courses 1–6 from 34 Weiss-attributed settings. The default `ergonomic` option uses hand rules alone. Both modes use the same [playing practice](idiom-sources.md) for the individual fingers. A player still needs to judge reach, tempo, damping and tone. Manual corrections apply to the current engraving.

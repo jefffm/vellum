@@ -92,9 +92,12 @@ export function createArrangementRestoreRoute(store = new WorkspaceStore()): Req
           "conflict"
         );
       }
-      const arrangement = store.getArrangementScore(workspaceId, arrangementId);
+      const arrangement =
+        byKind.get("browser_preview")!.notationLayout === "french-letter-tablature"
+          ? store.getArrangementScore(workspaceId, arrangementId)
+          : undefined;
       const luteParams =
-        arrangement.targetConfiguration.instrumentId === "baroque-lute-13"
+        arrangement?.targetConfiguration.instrumentId === "baroque-lute-13"
           ? arrangementToEngraveParams(
               arrangement,
               store.getNormalizedScore(

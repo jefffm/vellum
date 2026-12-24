@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { mock } from "node:test";
 
 import { expect, test } from "@playwright/test";
 
@@ -30,6 +31,8 @@ test("the real Workbench discloses exact synthetic verification scope without cl
     }
   });
   try {
+    // The API rechecks freshness on each read, including after reload.
+    mock.timers.enable({ apis: ["Date"], now: fixture.now() });
     await page.goto(proxy.origin, { waitUntil: "domcontentloaded" });
     await openKnowledgeWorkbench(page);
     const workbench = page.locator(".reviewer-authority-workbench");
@@ -64,6 +67,7 @@ test("the real Workbench discloses exact synthetic verification scope without cl
       "Verified authorized · Authorized"
     );
   } finally {
+    mock.timers.reset();
     if (!page.isClosed()) await page.goto("about:blank");
     await proxy.close();
     rmSync(root, { recursive: true, force: true });

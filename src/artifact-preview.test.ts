@@ -100,7 +100,7 @@ describe("generated artifact browser consumers", () => {
     ).toBe(true);
     const content = target.querySelector<HTMLElement>(".artifact-preview-content")!;
     expect(content.querySelector("svg")).not.toBeNull();
-    expect(target.querySelector(".artifact-preview-meta")?.textContent).toBe("2 bars · 1 voices");
+    expect(target.querySelector(".artifact-preview-meta")?.textContent).toBe("2 bars · 1 voice");
     target.querySelector<HTMLButtonElement>("[data-artifact-zoom-in]")!.click();
     expect(content.dataset.zoomMode).toBe("zoom");
     expect(content.style.width).toBe("125%");

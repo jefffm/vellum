@@ -37,7 +37,8 @@ luteLineLayout =
           (pair (assv course fingers))
           (finger (lambda (label)
                     (make-translate-scaled-markup '(0 . -0.3)
-                      (make-medium-markup (make-fontsize-markup -2 label))))))
+                      (make-override-markup '(font-series . medium)
+                        (make-fontsize-markup -2 label))))))
      (if pair
          (make-concat-markup
            (list (finger (cadr pair))

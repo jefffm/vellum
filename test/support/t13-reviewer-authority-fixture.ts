@@ -31,9 +31,10 @@ const NOW = "2026-07-16T12:00:00.000Z";
 const SECRET = "t13-browser-synthetic-verifier-secret";
 
 export async function createT13BrowserAuthorityFixture(rootDirectory: string) {
+  const now = () => new Date(NOW);
   const store = new KnowledgePublicationStore({
     rootDirectory: path.join(rootDirectory, "publication"),
-    now: () => new Date(NOW),
+    now,
   });
   const refs = {
     verifier: externalRef("verifier.synthetic.browser-t13"),
@@ -178,7 +179,7 @@ export async function createT13BrowserAuthorityFixture(rootDirectory: string) {
   };
   const service = new ReviewerAuthorityService({
     publicationStore: store,
-    now: () => new Date(NOW),
+    now,
     verifier: {
       verify: (request) => receiptFor(request, refs, identity, credential),
     },
@@ -204,7 +205,7 @@ export async function createT13BrowserAuthorityFixture(rootDirectory: string) {
     revocationSnapshotRefs: [reviewerAuthorityRef(revocation)],
     expectedHead: generationRef(materials),
   });
-  return Object.freeze({ store, verifyReceipt, policy, attestation });
+  return Object.freeze({ store, verifyReceipt, policy, attestation, now });
 }
 
 function receiptFor(

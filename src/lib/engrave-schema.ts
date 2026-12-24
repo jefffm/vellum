@@ -272,6 +272,12 @@ export const EngraveParamsSchema = Type.Object({
   stringing: Type.Optional(Type.String({ minLength: 1 })),
   instrument_configuration: Type.Optional(Type.String({ minLength: 1 })),
   fingering: Type.Optional(fingeringMode),
+  placement: Type.Optional(
+    Type.Union([Type.Literal("weiss"), Type.Literal("ergonomic")], {
+      description:
+        "13-course lute placement. Weiss ranks placements on courses 1-6 on request. Ergonomic (default) uses hand rules alone.",
+    })
+  ),
 
   bars: Type.Array(EngraveBarSchema, { minItems: 1 }),
 

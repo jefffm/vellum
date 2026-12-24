@@ -25,4 +25,4 @@ In [Jadran Duncumb’s account, under “Octave transposition of basses”](http
 
 For each matched passage keep source and target references, tuning, and what changed in each voice. Separate observed attacks, courses, frets and written marks from inferred releases and explanations. [MEI’s tablature guidelines, §7](https://music-encoding.org/guidelines/v5/content/tablature.html) describe the rhythm sign as a minimum notated duration for the group. A new sign does not tell us exactly when every preceding string stopped.
 
-The [fingering planner](fingering.md) now connects hand assignments across attacks. Vellum considers thumb travel while choosing the path and suggests damping and preparation afterwards. No historical scores, corpus counts or trained model are bundled.
+The [fingering planner](fingering.md) now connects hand assignments across attacks. Vellum considers thumb travel while choosing the path and suggests damping and preparation afterwards. Vellum now bundles [placement weights trained on the Haslemere manuscript](weiss.md) from ECOLM II. The scores stay outside the app.

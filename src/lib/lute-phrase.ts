@@ -9,6 +9,7 @@ import {
   parseTimeSignature,
   ZERO_DURATION,
 } from "./music-utils.js";
+import { placement, weissCost, type Placement, type WeissWeights } from "./weiss.js";
 import type { Voicing } from "../types.js";
 
 type Frame = {
@@ -23,6 +24,7 @@ type Frame = {
 type Candidate = {
   left: LeftShape;
   right: RightShape;
+  placement?: Placement;
 };
 type Link = {
   choice: Candidate;
@@ -124,12 +126,13 @@ function better(a: number[], b: number[]) {
   return false;
 }
 
-// Costs are lexicographic counts. A comfortable shape follows the player's
-// open-bass preference before hand continuity, articulation and travel.
+// Compare lexicographically. The fitted placement cost can influence travel
+// and crossings once the bass, grip and plucking priorities are satisfied.
 function costs(
   stops: number,
   stretch: number,
   { left, right }: Candidate,
+  idiom: number,
   movement: number[] = [],
   pluck: number[] = [],
   lostAnchors = 0
@@ -148,6 +151,7 @@ function costs(
     substitutions,
     outsideIM,
     repeated,
+    idiom,
     crossings,
     lostAnchors,
     shift,
@@ -210,7 +214,12 @@ function failure(frame: Frame, reason: string): never {
 
 // Dynamic programming across the entire input, including barlines. Paths
 // ending on the very same course and hand assignments have the same future.
-function solve(frames: Frame[], model: InstrumentModel, openFirst: boolean): Link[] {
+function solve(
+  frames: Frame[],
+  model: InstrumentModel,
+  openFirst: boolean,
+  weights: WeissWeights | null
+): Link[] {
   let paths: Link[] = [];
   for (const [index, frame] of frames.entries()) {
     const { source } = frame;
@@ -237,13 +246,16 @@ function solve(frames: Frame[], model: InstrumentModel, openFirst: boolean): Lin
           parents.get(key)!.paths.push(path);
         }
       for (const { held, paths: incoming } of parents.values()) {
-        const alternatives = enumerateRight(
-          notes,
-          held.map(([, i]) => i),
-          attack,
-          frame.accent,
-          slur
-        );
+        const sustained = held.map(([, i]) => i);
+        const grip = weights ? placement(notes, sustained) : undefined;
+        // All assignments of the same courses share this edge cost.
+        const scores = new Map<Placement, number>();
+        function score(before?: Placement) {
+          if (!weights || !grip) return 0;
+          if (!scores.has(before)) scores.set(before, weissCost(weights, before, grip));
+          return scores.get(before)!;
+        }
+        const alternatives = enumerateRight(notes, sustained, attack, frame.accent, slur);
         // Motion cannot improve inversions, missed basses or melody assignment.
         // A locally worse pluck on those criteria cannot win a future transition.
         const rights = alternatives.filter((r) =>
@@ -266,15 +278,23 @@ function solve(frames: Frame[], model: InstrumentModel, openFirst: boolean): Lin
           });
           if (index && !viable.length) continue;
           for (const right of rights) {
-            const choice = { left, right };
+            const choice = { left, right, placement: grip };
             if (!index) {
-              next.push({ choice, total: costs(stops, stretch, choice), held });
+              next.push({ choice, total: costs(stops, stretch, choice, score()), held });
               continue;
             }
             let best: Link | undefined;
             for (const { path, move, lost } of viable) {
               const pluck = rightTransition(path.choice.right, right);
-              const cost = costs(stops, stretch, choice, move, pluck, lost);
+              const cost = costs(
+                stops,
+                stretch,
+                choice,
+                score(path.choice.placement),
+                move,
+                pluck,
+                lost
+              );
               const total = path.total.map((n, i) => n + cost[i]);
               if (!best || better(total, best.total))
                 best = { choice, total, previous: path, held };
@@ -403,7 +423,8 @@ function annotate(frames: Frame[], path: Link[], model: InstrumentModel): Finger
 export function planLuteFingering(
   params: EngraveParams,
   model: InstrumentModel,
-  voicings: Voicing[][]
+  voicings: Voicing[][],
+  weights: WeissWeights | null
 ): FingeringEvent[] {
   const frames = framesFor(params, voicings);
   const last = frames.at(-1);
@@ -412,7 +433,7 @@ export function planLuteFingering(
   // If a lock, tie or slur needs a stopped bass, search the remaining shapes too.
   let path: Link[];
   try {
-    path = solve(frames, model, true);
+    path = solve(frames, model, true, weights);
   } catch (error) {
     if (
       !(error instanceof FingeringError) ||
@@ -421,7 +442,7 @@ export function planLuteFingering(
       )
     )
       throw error;
-    path = solve(frames, model, false);
+    path = solve(frames, model, false, weights);
   }
   return annotate(frames, path, model);
 }

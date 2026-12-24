@@ -127,7 +127,12 @@ export function arrangeFaithfulPluckedString(
   );
   const strategies = ["source-coverage", "economical-fingering"] as const;
   const policy = options.preservationPolicy ?? "faithful_reduction";
-  const transpositionAttempts = enumerateTranspositionPlans(score, principalEvents, model)
+  const transpositionAttempts = enumerateTranspositionPlans(
+    score,
+    principalEvents,
+    model,
+    options.targetConfiguration.instrumentId
+  )
     .slice(0, 2)
     .map((plan) => {
       try {
@@ -745,16 +750,22 @@ function intervalContour(pitches: string[]): number[] {
 function enumerateTranspositionPlans(
   score: NormalizedScore,
   principalEvents: ScoreEvent[],
-  model: InstrumentModel
+  model: InstrumentModel,
+  instrument: TargetConfiguration["instrumentId"]
 ): ArrangementScore["transpositionPlan"][] {
   const notes = principalEvents.filter(
     (event): event is Extract<ScoreEvent, { type: "note" }> => event.type === "note"
   );
-  const feasibleIntervals = PREFERRED_TRANSPOSITION_INTERVALS.filter((interval) =>
+  const fits = (interval: number) =>
     notes.every(
       (event) => principalPositions(model, transposeNote(event.pitch, interval)).length > 0
-    )
-  );
+    );
+  const feasibleIntervals: number[] = PREFERRED_TRANSPOSITION_INTERVALS.filter(fits);
+  // A high soprano can sit beyond every preferred key change yet fit the
+  // lute in the original key by moving the whole voice down an octave.
+  if (!feasibleIntervals.length && instrument === "baroque-lute-13" && fits(-12)) {
+    feasibleIntervals.push(-12);
+  }
   if (feasibleIntervals.length === 0) {
     throw new Error(
       "Principal Voice cannot fit the target instrument range under a uniform transposition"

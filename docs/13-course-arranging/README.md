@@ -6,7 +6,7 @@ Review of `db8784b` · 24 December 2026 · Written scores to solo French tablatu
 
 ## What changed after the review
 
-See [Fingering for the 13-course lute](fingering.md) for both hands, the three preview modes, the key to the marks and how to preserve or override a choice.
+See [Fingering for the 13-course lute](fingering.md) for both hands, the three preview modes, the key to the marks and how to preserve or override a choice. [Weiss placement](weiss.md) explains the optional placement comparison, the comparison with the earlier planner and how to repeat the training.
 
 Use the guided import for an uncompressed `.musicxml` or `.xml` file and choose the 13-course lute. For example, “Arrange this for my 13-course Baroque lute in French tab. Keep the soprano rhythm and bass motion. Compare staying in the original key with moving the tune to avoid retuning. Show me where you had to thin the texture.”
 

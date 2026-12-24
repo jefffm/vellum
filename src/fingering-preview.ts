@@ -1,6 +1,13 @@
 import type { AgentMessage } from "@mariozechner/pi-agent-core";
 import { Value } from "@sinclair/typebox/value";
-import { EngraveParamsSchema, type EngraveParams } from "./lib/engrave-schema.js";
+import { loadBrowserProfile } from "./lib/browser-profiles.js";
+import { InstrumentModel } from "./lib/instrument-model.js";
+import {
+  EngraveParamsSchema,
+  type EngraveParams,
+  type ChordEvent,
+  type EngraveMusicEvent,
+} from "./lib/engrave-schema.js";
 import type { FingeringMode } from "./lib/lute-hands.js";
 import {
   mountSafeNotationSvg,
@@ -29,7 +36,43 @@ export function luteEngraving(args: unknown, messages: AgentMessage[]): EngraveP
 
 const labels = { clean: "Clean", editorial: "Editorial", study: "Study" };
 
-export function mountFingeringControls(panel: HTMLElement, params: EngraveParams) {
+// Only the independent comparison of a saved arrangement can reopen its
+// upper-course assignments. Keep all basses, rhythm, ties and event IDs.
+function weissComparison(params: EngraveParams): EngraveParams {
+  const model = InstrumentModel.fromProfile(loadBrowserProfile(params.instrument));
+  function flexible(member: ChordEvent["positions"][number]) {
+    if (
+      member.input !== "position" ||
+      model.isDiapason(member.course) ||
+      member.left ||
+      member.right
+    )
+      return member;
+    const { course, fret, ...rest } = member;
+    return { ...rest, input: "pitch" as const, pitch: model.soundingPitch(course, fret) };
+  }
+  function convert(event: EngraveMusicEvent): EngraveMusicEvent {
+    if (event.type === "chord") return { ...event, positions: event.positions.map(flexible) };
+    if (
+      event.type === "note" &&
+      event.input === "position" &&
+      !model.isDiapason(event.course) &&
+      !event.left &&
+      !event.right
+    ) {
+      const { course, fret, ...rest } = event;
+      return { ...rest, input: "pitch", pitch: model.soundingPitch(course, fret) };
+    }
+    return event;
+  }
+  return {
+    ...params,
+    placement: "weiss",
+    bars: params.bars.map((bar) => ({ ...bar, events: bar.events.map(convert) })),
+  };
+}
+
+export function mountFingeringControls(panel: HTMLElement, params: EngraveParams, saved = false) {
   const header = panel.querySelector<HTMLElement>(".artifact-preview-header");
   const content = panel.querySelector<HTMLElement>(".artifact-preview-content");
   if (!header || !content) return;
@@ -60,22 +103,32 @@ export function mountFingeringControls(panel: HTMLElement, params: EngraveParams
   const select = row.querySelector<HTMLSelectElement>("[data-fingering-mode]")!;
   const status = row.querySelector<HTMLElement>("[data-fingering-status]")!;
   let shown = params.fingering ?? "clean";
+  let comparing = false;
+  const compare = document.createElement("input");
+  if (saved) {
+    const label = document.createElement("label");
+    compare.type = "checkbox";
+    label.append(compare, " Compare Weiss placement on courses 1–6");
+    row.insertBefore(label, row.querySelector("details"));
+  }
   let request: AbortController | undefined;
   select.value = shown;
   header.append(row);
 
-  select.addEventListener("change", async () => {
+  const refresh = async () => {
     if (select.disabled) return;
     request?.abort();
     const fingering = select.value as FingeringMode;
     status.textContent = "";
-    if (fingering === shown) return;
+    const weiss = compare.checked;
+    if (fingering === shown && comparing === weiss) return;
 
     request = new AbortController();
     const { signal } = request;
     status.textContent = `Rendering ${labels[fingering]}…`;
     try {
-      const engraving = await engraveTool.execute("preview", { ...params, fingering }, signal);
+      const source = weiss ? weissComparison(params) : params;
+      const engraving = await engraveTool.execute("preview", { ...source, fingering }, signal);
       if (signal.aborted) return;
       if (!engraving.details?.source) throw new Error("Engraving failed");
       const { details } = await compileTool.execute(
@@ -89,20 +142,25 @@ export function mountFingeringControls(panel: HTMLElement, params: EngraveParams
       // Keep the viewport, zoom and keyboard focus intact.
       mountSafeNotationSvg(content, details.svg);
       shown = fingering;
+      comparing = weiss;
       status.textContent = "";
     } catch {
       if (signal.aborted) return;
       select.value = shown;
+      compare.checked = comparing;
       status.textContent = `Couldn’t render ${labels[fingering]}. Showing ${labels[shown]}.`;
     }
-  });
+  };
+  select.addEventListener("change", refresh);
+  if (saved) compare.addEventListener("change", refresh);
 
   // A new agent compile takes precedence. If it fails, this score remains usable.
   return (busy: boolean) => {
-    select.disabled = busy;
+    select.disabled = compare.disabled = busy;
     if (busy) {
       request?.abort();
       select.value = shown;
+      compare.checked = comparing;
       status.textContent = "";
     }
   };
@@ -133,7 +191,7 @@ export function installLuteStudy(
     dialog.append(preview);
     panel.append(dialog);
     renderCompilePreview(preview, compiled);
-    const cancel = mountFingeringControls(preview, params);
+    const cancel = mountFingeringControls(preview, params, true);
     preview.querySelector(".artifact-preview-header")?.append(close);
     const heading = preview.querySelector("h1");
     if (heading) heading.textContent = "Fingering preview";
