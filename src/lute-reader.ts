@@ -1,3 +1,4 @@
+import { installPhrasing } from "./lute-phrasing.js";
 import { pdfBlob } from "./artifact-preview.js";
 import { weissComparison } from "./fingering-preview.js";
 import { openEditBatchDialog, placeScorePlayhead, type GuidedDeliverable } from "./guided-start.js";
@@ -28,6 +29,7 @@ const toolbar = `
     <div class="lute-options" aria-label="Fingering">
       <button data-mode="clean">Clean</button><button data-mode="editorial">Editorial</button><button data-mode="study">Study</button>
     </div>
+    <button data-phrasing aria-expanded="false">Phrasing</button>
     <div class="lute-layers">
       <label><input type="checkbox" checked data-layer="left">Left hand</label>
       <label><input type="checkbox" checked data-layer="right">Right hand</label>
@@ -205,6 +207,7 @@ export function installLuteReader(panel: HTMLElement, deliverable: GuidedDeliver
     desc.textContent = diff.join(" · ");
     detail.textContent = "Same sounding pitches. Playback follows the saved score.";
   };
+  const phrasing = installPhrasing(shell, svg, deliverable, model, settings, saved, resize);
   const update = () => {
     changes = current.hands.flatMap((h, i) => (different(original[i], h) ? [i] : []));
     if (focus >= changes.length) focus = 0;
@@ -226,6 +229,7 @@ export function installLuteReader(panel: HTMLElement, deliverable: GuidedDeliver
         : "Editorial · selected cues"
       : "Clean · tablature";
     updateCaption();
+    phrasing.refresh(current);
     resize();
   };
   const showInspector = (open: boolean) => {
@@ -355,6 +359,11 @@ export function installLuteReader(panel: HTMLElement, deliverable: GuidedDeliver
       const bass = document.createElement("div");
       bass.textContent = `Courses 7–13   ${get(".lute-diapasons strong").textContent}`;
       header.append(title, tuning, bass);
+      if (settings.phrasing?.size) {
+        const note = document.createElement("div");
+        note.textContent = "Italic cues below the staff are editorial suggestions.";
+        header.append(note);
+      }
       paper.replaceChildren(header, ...printSystems(current.params, current.hands, settings));
       document.body.append(paper);
     },
@@ -429,6 +438,7 @@ export function installLuteReader(panel: HTMLElement, deliverable: GuidedDeliver
       if (ids.length !== 1) return;
       const idx = sourceEvents.findIndex((m) => "event_id" in m && m.event_id === ids[0]);
       if (idx < 0) return;
+      phrasing.follow(idx);
       const hand = original[idx];
       get(".lute-shape-head strong").textContent =
         `Bar ${hand.bar} · ${hand.notes.map((n) => n.pitch).join(" + ")}`;

@@ -11,7 +11,7 @@ import { compileLilyPond } from "./compile-route.js";
 import { engrave } from "./engrave.js";
 import { WorkspaceStore } from "./workspace-store.js";
 import { persistDeliverable } from "./deliverable-service.js";
-import type { Deliverable } from "../../lib/music-domain.js";
+import type { Deliverable, NormalizedScore } from "../../lib/music-domain.js";
 import type { CompileResult } from "../../types.js";
 import { ApiRouteError } from "./create-route.js";
 import { createNodeGeneratedArtifactSecurity } from "./generated-artifact-security-node.js";
@@ -27,6 +27,15 @@ const ParamsSchema = Type.Object({
   workspaceId: Type.String({ pattern: "^workspace\\.[a-f0-9-]{16,}$" }),
   arrangementId: Type.String({ pattern: "^arrangement\\.[a-f0-9-]{16,}$" }),
 });
+
+// Project the written bar order used by the tab, independent of playback repeats.
+function luteForm(score: NormalizedScore) {
+  return score.measures.map(({ sectionLabel, sectionEnd, returnAfter }) => ({
+    sectionLabel,
+    sectionEnd,
+    returnAfter,
+  }));
+}
 
 export function createArrangementPreviewRoute(store = new WorkspaceStore()): RequestHandler {
   return (request, response, next) => {
@@ -109,22 +118,22 @@ export function createArrangementRestoreRoute(store = new WorkspaceStore()): Req
         preview?.notationLayout === "french-letter-tablature"
           ? store.getArrangementScore(workspaceId, arrangementId)
           : readerScore;
-      const luteParams =
+      const luteScore =
         arrangement?.targetConfiguration.instrumentId === "baroque-lute-13"
-          ? arrangementToEngraveParams(
-              arrangement,
-              store.getNormalizedScore(
-                workspaceId,
-                store.getAnalysisRecord(workspaceId, arrangement.analysisRecordId).normalizedScoreId
-              )
+          ? store.getNormalizedScore(
+              workspaceId,
+              store.getAnalysisRecord(workspaceId, arrangement.analysisRecordId).normalizedScoreId
             )
           : undefined;
+      const luteParams =
+        arrangement && luteScore ? arrangementToEngraveParams(arrangement, luteScore) : undefined;
       if (luteParams) luteParams.title ||= workspace.title;
       response.json({
         ok: true,
         data: {
           compiled: {
             luteParams,
+            luteForm: luteScore && luteForm(luteScore),
             luteHands: luteParams ? engrave(luteParams).fingering : undefined,
             source: text("lilypond"),
             svg,
@@ -225,7 +234,14 @@ export function createArrangementCompileRoute(
           ];
           response.json({
             ok: true,
-            data: { ...compiled, source, deliverables, luteParams, luteHands: lute?.fingering },
+            data: {
+              ...compiled,
+              source,
+              deliverables,
+              luteParams,
+              luteForm: luteParams && luteForm(score),
+              luteHands: lute?.fingering,
+            },
           });
         }
       );

@@ -14,6 +14,16 @@ The six lines run from course 1 at the top to course 6 at the bottom. The letter
 
 A diamond marks a whole note and a plain stem a half note. One flag means a quarter, two an eighth and three a sixteenth. Carry the last written value through repeated attacks until the next sign. The rhythm is restated at the start of each bar and after a rest.
 
+## Phrasing and cadences
+
+Choose **Phrasing** on a saved lute arrangement. Select a phrase or click a grip. **Show arrival** finds the last sounding attack. **Play as** lets you interpret a close as a breath between phrases, a section boundary, a return or a final cadence. The guide identifies rests, section headings, double bars and written repeats. A terminal interlude suggests a possible return. Only the actual score controls playback. Older imports retain their notes, but recovering previously discarded headings requires a new import.
+
+Try the [D-minor MusicXML](../../test/fixtures/hopkins-1863-d-minor.musicxml) of the melody and lowest accompaniment line from [Hopkins’s 1863 printing, pp. 12–13](https://hymnary.org/hymn/CHS1863/12). Compare the second statement in bars 5–8 with bars 1–4. At bar 15 the A–D bass supports a dominant reading, though these two parts omit the third of the preceding chord. At bar 32 the B-flat–F bass suggests a local close in the relative major. Try changing the interlude from **Return** to **Final** and compare the available cues.
+
+Check a cue to add it in italics below the tab. A **tenue** calls attention to a written hold. A **possible suspension** requires preparation, a dissonance over a changed bass and a step down on the same course. **Spread** calls attention to a grip whose voices can be distinguished. The guide checks the current hand for a **tremblement** (trill), **pincé** (lower ornament), **port de voix** (lower approach) or **coulé** (connection). The checks cover aspects of reach and finger availability. Test the exact ornament, speed and release at the instrument. The [French ornament vocabulary](https://pages.stolaf.edu/performinghistory/ornamentation-and-style-in-the-music-of-17th-18th-century-france/) supplies editorial terms. [Weiss comparison data](weiss.md) describes observed texture and written bar endings. It supplies no ornament assignments.
+
+Use **Study** or **Editorial** and leave the guide open for **Print**. **Clean** or closing the guide hides these editorial marks. **Ornaments** controls the optional graces as well as the imported signs. The browser remembers choices for this arrangement version. Cues depend on the displayed grip, so changing placement can hide a mark. These notes stay local to the reader and its native printout. The saved arrangement, literal playback and separate LilyPond download are unchanged.
+
 ## Try a shape and save a version
 
 1. Click one note or chord, or focus it and press **Enter** or **Space**. Compare **Saved shape** with the available alternatives. Read courses across the diagram and frets down. Circles mark open courses and digits show the left fingers. **Reach**, **Sustain** and **Top line** describe the stretch, what can ring and how the upper voice moves between courses.

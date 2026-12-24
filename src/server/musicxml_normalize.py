@@ -103,6 +103,23 @@ def written_rhythm(note, event_id: str, tuplet_state: dict[str, tuple[str, int, 
     return notation
 
 
+def section_label(direction: ET.Element) -> str | None:
+    # Free text also carries dynamics and expression. Keep rehearsal marks
+    # and recognizable headings, without inferring form from other text.
+    for kind in children(direction, "direction-type"):
+        rehearsal = child_text(kind, "rehearsal")
+        if rehearsal:
+            return rehearsal
+        words = child_text(kind, "words")
+        if words and re.fullmatch(
+            r"(?:verse|chorus|refrain|interlude|bridge|intro(?:duction)?|prelude|"
+            r"coda|ritornello|outro|couplet|strophe)(?:\s+(?:\d+|[A-Z]|[IVX]+))?[.:]?",
+            words, re.IGNORECASE,
+        ):
+            return words
+    return None
+
+
 def performed_form(root, measure_count: int) -> dict[str, object]:
     first_part = children(root, "part")[0] if children(root, "part") else None
     measures = children(first_part, "measure") if first_part is not None else []
@@ -486,6 +503,7 @@ def normalize(
     raw_events: list[dict[str, object]] = []
     voice_names: dict[tuple[str, str], str] = {}
     measure_durations: dict[int, Fraction] = {}
+    measure_form: dict[int, dict[str, object]] = defaultdict(dict)
     time_signature = None
     score_key = None
     evidence_offsets: dict[tuple[int, str], int] = defaultdict(int)
@@ -500,7 +518,8 @@ def normalize(
         figure_count = 0
         tuplet_state: dict[str, tuple[str, int, int]] = {}
 
-        for measure_index, measure in enumerate(children(part, "measure")):
+        written_measures = children(part, "measure")
+        for measure_index, measure in enumerate(written_measures):
             cursor = Fraction(0)
             measure_max = Fraction(0)
             last_onset_by_voice: dict[str, Fraction] = {}
@@ -524,6 +543,31 @@ def normalize(
 
             for item in measure:
                 name = local_name(item.tag)
+                if name == "barline":
+                    location = item.get("location", "right")
+                    if location == "middle":
+                        continue
+                    repeat = child(item, "repeat")
+                    backward = repeat is not None and repeat.get("direction") == "backward"
+                    boundary = measure_index - int(location == "left")
+                    style = child_text(item, "bar-style")
+                    if boundary >= 0 and (
+                        repeat is not None or style in {"light-light", "heavy-heavy", "heavy-light"}
+                        or (style == "light-heavy" and boundary < len(written_measures) - 1)
+                    ):
+                        measure_form[boundary]["sectionEnd"] = True
+                        if backward:
+                            measure_form[boundary]["returnAfter"] = True
+                    continue
+                if name in {"direction", "sound"}:
+                    if name == "direction" and cursor == 0 and child_text(item, "offset", "0") == "0":
+                        label = section_label(item)
+                        if label:
+                            measure_form[measure_index].setdefault("sectionLabel", label)
+                    sound = child(item, "sound") if name == "direction" else item
+                    if sound is not None and (sound.get("dacapo") == "yes" or sound.get("dalsegno")):
+                        measure_form[measure_index]["returnAfter"] = True
+                    continue
                 if name == "backup":
                     duration = int(child_text(item, "duration", "0") or "0")
                     cursor -= Fraction(duration, divisions)
@@ -653,6 +697,7 @@ def normalize(
             "index": index,
             "displayNumber": str(index if index > 0 else 0),
             "duration": fraction_json(duration),
+            **measure_form.get(index, {}),
         }
         for index, duration in sorted(measure_durations.items())
     ]

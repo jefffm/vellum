@@ -1253,6 +1253,9 @@ export const ScoreMeasureSchema = Type.Object(
     index: Type.Integer({ minimum: 0 }),
     displayNumber: Type.String({ minLength: 1 }),
     duration: RationalSchema,
+    sectionLabel: Type.Optional(Type.String({ minLength: 1 })),
+    sectionEnd: Type.Optional(Type.Boolean()),
+    returnAfter: Type.Optional(Type.Boolean()),
   },
   { additionalProperties: false }
 );

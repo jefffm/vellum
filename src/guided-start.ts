@@ -162,6 +162,7 @@ export type GuidedDeliverable = {
   };
   compiled: CompileResult & {
     luteParams?: import("./lib/engrave-schema.js").EngraveParams;
+    luteForm?: import("./lib/lute-phrases.js").LuteForm[];
     luteHands?: import("./lib/lute-hands.js").FingeringEvent[];
   };
   preview: AudioPreview;

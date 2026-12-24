@@ -44,10 +44,27 @@ describe("saved arrangement artifact security", () => {
       title: "Reader",
       brief: { targetConfigurations: [lute, guitar] },
     });
+    const marked = readFileSync("test/fixtures/bach-chorale-cmaj.xml", "utf8")
+      .replace(
+        "<note>",
+        "<direction><direction-type><words>dolce</words></direction-type></direction><note>"
+      )
+      .replace(
+        "</measure>",
+        '<barline location="right"><bar-style>light-light</bar-style></barline></measure>'
+      )
+      .replace(
+        '<measure number="2">',
+        "$&<direction><direction-type><words>Chorus</words></direction-type></direction>"
+      )
+      .replace(
+        '<measure number="3">',
+        "$&<direction><direction-type><rehearsal>B</rehearsal></direction-type></direction>"
+      );
     const source = store.addSourceArtifact(workspace.id, {
       filename: "bach-chorale-cmaj.xml",
       mimeType: "application/vnd.recordare.musicxml+xml",
-      contentBase64: readFileSync("test/fixtures/bach-chorale-cmaj.xml", "base64"),
+      contentBase64: Buffer.from(marked).toString("base64"),
       provenance: { license: "Public Domain" },
     });
     const { normalizedScore } = await new SourceImportService({ store }).import(
@@ -78,6 +95,12 @@ describe("saved arrangement artifact security", () => {
       lute.instrumentInstance!.contentDigest
     );
     expect(data.luteHands).toHaveLength(saved.events.length);
+    expect(data.luteForm).toHaveLength(normalizedScore.measures.length);
+    expect(data.luteForm?.slice(0, 3)).toEqual([
+      { sectionEnd: true },
+      { sectionLabel: "Chorus" },
+      { sectionLabel: "B" },
+    ]);
     expect(data.deliverables.map((item) => item.kind)).toEqual(["lilypond"]);
     expect(data.source).toContain('\\include "instruments/baroque-lute-13.ily"');
     expect(

@@ -45,3 +45,26 @@ PATH="$work/venv/bin:$PATH" node scripts/weiss/train.mjs "$work/ecolm.sql"
 ```
 
 The extractor verifies the dump's SHA-256 before reading the selected tables as text. It never executes SQL. The trainer writes only the weights and aggregate report. The app needs neither the database nor network access to score placements.
+
+## What happens at a written ending?
+
+In the same 34 settings, the last sounding attack more often combines several courses at a double bar or the written end of a piece. This is one way to compare the weight of a lute arrival. The counts describe the written layout. An ordinary bar can contain a cadence, and a player may return to earlier music after the last written bar.
+
+| Position in the setting | Usable bars | Last attack on several courses | Last attack includes a diapason |
+| ----------------------- | ----------: | -----------------------------: | ------------------------------: |
+| Internal single barline |       1,441 |                            126 |                             124 |
+| Internal double barline |          37 |                             15 |                              14 |
+| Last written bar        |          32 |                             22 |                              19 |
+
+The [bar analysis](../../scripts/weiss/phrases.py) counts each written attack once. In 7,192 of 9,108 attacks just one course enters. Other strings may still be ringing. Of 1,817 attacks that include courses 7–13, the diapason enters alone 576 times. Of 664 consecutive diapason pairs within a bar, 559 change course. These figures cover the explicitly marked [TabCode bass group](https://github.com/TimCrawford/ecolmeditor/blob/f83c4c485767501f2f5a8669c2a12b234425fe22/parser.js#L837-L863). A bass played on courses 1–6 falls outside that measure.
+
+Within each setting, 102 bars repeat an earlier pattern of upper-course frets and [rhythm flags](https://github.com/TimCrawford/ecolmeditor/blob/f83c4c485767501f2f5a8669c2a12b234425fe22/tabclasses.js#L652-L678) in the same written meter. The comparison keeps the timing slots of rests and isolated diapasons, carries explicit flags into unmarked slots and requires some upper-course material. In 17 returns, the bass signs differ from the first matching bar. This measures variation in written accompaniment. The encodings cannot tell us how a player varied a performed repeat.
+
+The extractor excludes 188 bar spans with an ambiguous reading, a non-layout annotation in the music, malformed syntax, unknown rhythm or no sounding attack. It retains the actual position of excluded endings. Only two free-text comments mention ornaments, one with a question mark. There are no reliable ornament labels for measuring their frequency or placement. The [generated data](../../src/lib/weiss-phrases.ts) records that as `null`.
+
+Use the same pinned dump to regenerate or verify the reader's counts. This step needs Python only and leaves the placement weights unchanged.
+
+```sh
+python3 -B scripts/weiss/phrases.py "$work/ecolm.sql"
+python3 -B scripts/weiss/phrases.py --check "$work/ecolm.sql"
+```

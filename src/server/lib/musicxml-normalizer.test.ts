@@ -73,6 +73,8 @@ describe("MusicXML normalizer", () => {
 </score-partwise>`);
 
     const score = await normalizeMusicXml(source, "rhythm.musicxml");
+    expect(score.measures[0]).not.toHaveProperty("sectionEnd");
+    expect(score.measures[1]).toMatchObject({ sectionEnd: true, returnAfter: true });
     const notes = score.events.filter((event) => event.type === "note");
     expect(notes.slice(0, 3).map((event) => event.rhythmicNotation?.tuplet?.boundary)).toEqual([
       "start",
@@ -118,6 +120,7 @@ describe("MusicXML normalizer", () => {
       ${measure(1)}${measure(2, '<direction><sound fine="yes"/></direction>')}${measure(3, '<direction><sound dacapo="yes"/></direction>')}
       </part></score-partwise>`);
     const score = await normalizeMusicXml(source, "dacapo.musicxml");
+    expect(score.measures[2].returnAfter).toBe(true);
     expect(score.performedForm?.measureOccurrences.map((item) => item.measureId)).toEqual([
       "measure.0",
       "measure.1",

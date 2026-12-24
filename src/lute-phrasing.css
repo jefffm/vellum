@@ -1,0 +1,164 @@
+.lute-desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+  min-width: 0;
+}
+.lute-desk:has(.lute-phrasing:not([hidden])) {
+  grid-template-columns: minmax(0, 1fr) min(36%, 24rem);
+}
+.lute-reader button[data-phrasing] {
+  margin-right: auto;
+  color: var(--sea);
+  font-weight: 600;
+}
+.lute-reader button[data-phrasing][aria-expanded="true"] {
+  background: var(--sea);
+  color: white;
+}
+.lute-phrasing {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  background: var(--paper);
+  padding: 0 18px 14px;
+  border: 1px solid #d4d3ca;
+  border-right: none;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.lute-phrasing .phrase-head,
+.lute-phrasing .phrase-nav,
+.lute-phrasing label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.lute-phrasing .phrase-head {
+  justify-content: space-between;
+  padding-block: 12px 8px;
+}
+.lute-phrasing h2,
+.lute-phrasing h3 {
+  font:
+    normal 23px/1.15 Georgia,
+    serif;
+  margin: 0;
+}
+.lute-phrasing h3 {
+  font-size: 19px;
+  margin-top: 14px;
+}
+.lute-phrasing .phrase-head button,
+.lute-phrasing .phrase-nav button {
+  font:
+    20px/1 Georgia,
+    serif;
+  padding: 6px 10px;
+}
+.lute-phrasing .phrase-nav {
+  position: sticky;
+  top: 0;
+  background: var(--paper);
+  padding: 4px 0 8px;
+  z-index: 1;
+}
+.lute-phrasing select {
+  min-width: 0;
+  flex: 1;
+  font-weight: 550;
+}
+.lute-phrasing p {
+  margin: 6px 0 10px;
+}
+.lute-phrasing p:empty {
+  display: none;
+}
+.lute-phrasing .phrase-caption {
+  padding: 14px;
+  background: #ebf2eb;
+  border-radius: 6px;
+}
+.lute-phrasing .phrase-caption h3 {
+  margin-top: 5px;
+}
+.lute-phrasing [data-repeat] {
+  color: var(--rust);
+  margin: 0 0 10px;
+}
+.lute-phrasing [data-phrase-help],
+.lute-phrasing .phrase-note,
+.lute-phrasing [data-cue-list] p {
+  color: var(--muted);
+}
+.lute-phrasing [data-cue-list] > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 9px 0;
+  border-top: 1px solid #d4d3ca;
+}
+.lute-phrasing [data-cue-list] p {
+  grid-column: 1/-1;
+  margin-bottom: 0;
+}
+.lute-phrasing [data-cue-list] button,
+.lute-phrasing [data-find-end] {
+  color: var(--sea);
+  font-weight: 550;
+  font-size: 12px;
+  padding: 4px 7px;
+}
+.lute-phrasing details {
+  border-top: 1px solid #d4d3ca;
+  margin-top: 10px;
+  padding-top: 10px;
+}
+.lute-phrasing summary,
+.lute-phrasing [data-cue-list] label {
+  cursor: pointer;
+}
+.lute-phrasing summary {
+  font-weight: 600;
+  color: var(--sea);
+}
+.lute-phrasing input {
+  margin: 0;
+}
+.lute-sheet .lute-in-phrase:not(.score-selected, .playback-active) .lute-hit {
+  fill: #347c7110;
+}
+.lute-sheet .lute-locate:not(.score-selected, .playback-active) .lute-hit {
+  fill: #eec07044;
+  stroke: #ba712a;
+}
+.lute-sheet .lute-phrase-mark {
+  font:
+    italic 15px Georgia,
+    serif;
+  fill: var(--rust);
+}
+@container (width < 880px) {
+  .lute-desk:has(.lute-phrasing:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .lute-phrasing {
+    border-inline: none;
+    padding-inline: 4%;
+  }
+  .lute-phrasing .phrase-head {
+    padding: 6px 0;
+  }
+  .lute-phrasing h2 {
+    font-size: 19px;
+  }
+  .lute-reader:has(.lute-phrasing:not([hidden]))
+    .lute-comparison:not(:has(.lute-shapes))
+    .lute-difference
+    > div:first-child {
+    display: none;
+  }
+}

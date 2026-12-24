@@ -5,6 +5,8 @@ export type LuteLayers = Required<NonNullable<EngraveParams["lute_layers"]>>;
 export type SheetSettings = {
   layers: LuteLayers;
   mode: FingeringMode;
+  focus?: { first: number; last: number };
+  phrasing?: Map<number, string[]>;
   sign: NonNullable<EngraveParams["course_13_sign"]>;
 };
 
@@ -331,11 +333,15 @@ function drawSystem(
     group.replaceChildren();
     if (screen) {
       group.classList.toggle("lute-changed", screen.changes.has(flat));
+      group.classList.toggle(
+        "lute-in-phrase",
+        !!settings.focus && flat >= settings.focus.first && flat <= settings.focus.last
+      );
       svgNode(group, "rect", {
         x: x + 1,
         y: y + 20,
         width: dx - 2,
-        height: actionsY - y - 27,
+        height: actionsY - y - 36,
         rx: 6,
         class: "lute-hit",
       });
@@ -350,10 +356,20 @@ function drawSystem(
       prev?.tuplet_end
     )
       rhythm(group, event, center, rhythmBase);
-    cueLines = Math.max(
-      cueLines,
-      drawAttack(group, event, hands[flat], original[flat], center, staff, settings, actionsY)
+    let lines = drawAttack(
+      group,
+      event,
+      hands[flat],
+      original[flat],
+      center,
+      staff,
+      settings,
+      actionsY
     );
+    for (const mark of settings.phrasing?.get(flat) ?? []) {
+      label(group, center, actionsY + 15 * lines++, mark, "lute-phrase-mark");
+    }
+    cueLines = Math.max(cueLines, lines);
     x += dx;
     prev = event;
   }
