@@ -1,3 +1,4 @@
+import { luteSustains, type CourseSustains } from "./lute-sustains.js";
 import type { EngraveMusicEvent, EngraveParams, PositionNote } from "./engrave-schema.js";
 import { assertAuthorityPathRuntime } from "./authority-path-runtime.js";
 import type {
@@ -23,6 +24,7 @@ export function arrangementToEngraveParams(
       if (source.type === "note" && source.ornament) ornaments.set(source.id, source.ornament);
     }
   }
+  const sustains = luteSustains(arrangement);
   const eventsByMeasure = new Map<string, ArrangementEvent[]>();
   for (const event of arrangement.events) {
     const events = eventsByMeasure.get(event.measureId) ?? [];
@@ -41,7 +43,8 @@ export function arrangementToEngraveParams(
           sourceScore,
           event.principalVoiceSourceEventId
             ? ornaments.get(event.principalVoiceSourceEventId)
-            : undefined
+            : undefined,
+          sustains.get(event.id)
         )
       );
     if (events.length === 0) {
@@ -183,7 +186,8 @@ function toEngraveEvent(
   event: ArrangementEvent,
   standardNotation: boolean,
   sourceScore: NormalizedScore,
-  ornament?: PositionNote["ornament"]
+  ornament?: PositionNote["ornament"],
+  sustains?: CourseSustains
 ): EngraveMusicEvent {
   const sourceEvent = sourceScore.events.find((candidate) =>
     event.sourceEventIds.includes(candidate.id)
@@ -265,6 +269,7 @@ function toEngraveEvent(
       input: "position" as const,
       course: position.course,
       fret: position.fret,
+      ...(sustains?.get(position.course)?.tie ? { tie: true } : {}),
       ...(position.course === melody?.course ? { role: "melody" as const } : {}),
     })),
     ...identity,
@@ -308,7 +313,7 @@ function parseKey(key: string | undefined): EngraveParams["key"] {
   if (!key) return undefined;
   const match = key.match(/^([A-G](?:#|b)?)\s+(major|minor)$/);
   if (!match) throw new Error(`Unsupported target key: ${key}`);
-  const tonic = match[1]!.toLowerCase().replace("#", "is").replace("b", "es");
+  const tonic = match[1]!.replace("#", "is").replace("b", "es").toLowerCase();
   return { tonic, mode: match[2]! };
 }
 

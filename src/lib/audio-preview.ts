@@ -5,6 +5,7 @@ import type {
   Rational,
 } from "./music-domain.js";
 import { assertAuthorityPathRuntime } from "./authority-path-runtime.js";
+import { luteSustains } from "./lute-sustains.js";
 import { noteToMidi } from "./pitch.js";
 import { soundingPitches as instrumentSoundingPitches } from "./instrument-instance.js";
 
@@ -98,6 +99,7 @@ export function buildAudioPreview(
     });
     elapsedQuarters += rationalValue(measure.duration);
   }
+  const sustains = luteSustains(arrangement);
   const events: PlaybackEvent[] = [];
   for (const occurrence of performedMeasures) {
     for (const event of arrangement.events.filter(
@@ -116,6 +118,8 @@ export function buildAudioPreview(
         );
         let principalEmitted = false;
         for (const position of event.positions) {
+          const sustain = sustains.get(event.id)?.get(position.course);
+          if (sustain?.held) continue;
           const course = exactInstance!.courses.find(
             (candidate) => candidate.course === position.course
           )!;
@@ -147,7 +151,8 @@ export function buildAudioPreview(
               midi: noteToMidi(pitch),
               startSeconds:
                 occurrence.startSeconds + rationalValue(event.onset) * secondsPerQuarter,
-              durationSeconds: rationalValue(event.duration) * secondsPerQuarter,
+              durationSeconds:
+                rationalValue(sustain?.duration ?? event.duration) * secondsPerQuarter,
             });
           }
         }

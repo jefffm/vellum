@@ -77,6 +77,7 @@ type PhraseState = {
   technique: string;
   transitions: PhraseSearchEvidence["transitions"];
   bassStops: number;
+  registerDisplacement: number;
   cost: number;
 };
 
@@ -1182,6 +1183,7 @@ function buildHistoricalPluckedPhraseCandidate(
       technique,
       transitions: [],
       bassStops: 0,
+      registerDisplacement: 0,
       cost: 0,
     },
   ];
@@ -1246,6 +1248,31 @@ function buildHistoricalPluckedPhraseCandidate(
           model
         )
       : undefined;
+    // Pitch class alone lets a low cadence collapse into a treble unison.
+    // Prefer the transposed register of each required voice once at its
+    // attack, leaving octave alternatives available for difficult grips.
+    const registerDisplacement = new Map<VoicingChoice, number>();
+    if (
+      baroqueLute &&
+      requiredParts.size &&
+      (options.preservationPolicy ?? "faithful_reduction") === "faithful_reduction"
+    ) {
+      const attacks = plannedHarmony.filter(
+        (note) => note.id !== sourceEvent.id && compareRational(note.onset, sourceEvent.onset) === 0
+      );
+      for (const choice of generatedChoices) {
+        let distance = 0;
+        for (const note of attacks) {
+          const index = choice.sourceEventIds.indexOf(note.id);
+          if (index >= 0)
+            distance += Math.abs(
+              noteToMidi(choice.positions[index + 1]!.pitch) - noteToMidi(note.pitch) - semitones
+            );
+        }
+        registerDisplacement.set(choice, distance);
+      }
+    }
+    const displacement = (choice: VoicingChoice) => registerDisplacement.get(choice) ?? 0;
     const choices = [
       ...generatedChoices,
       ...(alfabeto
@@ -1273,18 +1300,45 @@ function buildHistoricalPluckedPhraseCandidate(
         strategy === "source-coverage"
           ? right.sourcePitchClassCoverage - left.sourcePitchClassCoverage ||
             bassStops(left) - bassStops(right) ||
+            displacement(left) - displacement(right) ||
             right.openStringCount - left.openStringCount ||
             left.averageFret - right.averageFret
           : bassStops(left) - bassStops(right) ||
+            displacement(left) - displacement(right) ||
             left.averageFret - right.averageFret ||
             right.sourcePitchClassCoverage - left.sourcePitchClassCoverage ||
             right.openStringCount - left.openStringCount
-      )
-      .slice(0, 12);
+      );
+    const heldLuteNotes =
+      baroqueLute && requiredParts.size
+        ? plannedHarmony.filter((note) => compareRational(note.onset, sourceEvent.onset) < 0)
+        : [];
     const successors: PhraseState[] = [];
     const rejected = { principalPosition: 0, violentJump: 0, fingering: 0, voicePlan: 0 };
     for (const state of frontier) {
-      for (const choice of choices) {
+      const held = heldLuteNotes.map(({ id }) => {
+        const attack = state.events.find((event) => event.sourceEventIds.includes(id));
+        return attack?.voiceConstituents?.find((voice) => voice.sourceEventId === id);
+      });
+      // Constrain each path before pruning. A held voice cannot move to another
+      // course or octave, even if that voicing ranks higher for the new melody.
+      const compatible = held.length
+        ? choices.filter((choice) =>
+            held.every((voice) => {
+              if (!voice) return false;
+              // Guided choices put the principal first, then one position per source ID.
+              const index = choice.sourceEventIds.indexOf(voice.sourceEventId);
+              const next = choice.positions[index + 1];
+              return (
+                index >= 0 &&
+                next?.course === voice.position.course &&
+                next.fret === voice.position.fret
+              );
+            })
+          )
+        : choices;
+      rejected.voicePlan += choices.length - compatible.length;
+      for (const choice of compatible.slice(0, 12)) {
         expandedStates += 1;
         if (expandedStates > limits.maximumExpandedStates) {
           throw new PhraseSearchExhaustedError(
@@ -1468,6 +1522,7 @@ function buildHistoricalPluckedPhraseCandidate(
           technique: eventTechnique,
           transitions: [...state.transitions, transition],
           bassStops: state.bassStops + bassStops(choice),
+          registerDisplacement: state.registerDisplacement + displacement(choice),
           cost: state.cost + phraseChoiceCost(choice, transition, strategy, state.positions),
         });
       }
@@ -2006,6 +2061,7 @@ function bassStops(choice: VoicingChoice): number {
 function comparePhraseStates(left: PhraseState, right: PhraseState): number {
   return (
     left.bassStops - right.bassStops ||
+    left.registerDisplacement - right.registerDisplacement ||
     left.cost - right.cost ||
     phraseStateKey(left).localeCompare(phraseStateKey(right))
   );
