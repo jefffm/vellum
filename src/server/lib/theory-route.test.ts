@@ -129,6 +129,47 @@ describe("theory routes", () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { name: "analyze", createRoute: createAnalyzeRoute },
+    { name: "lint", createRoute: createLintRoute },
+  ])("rejects LilyPond before running the MusicXML parser for $name", async ({ createRoute }) => {
+    const run = vi.fn(async () => subprocessResult());
+    const server = await listen("/api/test", createRoute({ runner: { run } }));
+    servers.push(server);
+    for (const format of [undefined, "lilypond"]) {
+      const response = await post(server, "/api/test", { source: '\\version "2.24.0"', format });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({
+        ok: false,
+        error: { code: "invalid_request", message: expect.stringContaining("MusicXML") },
+      });
+    }
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("maps malformed MusicXML to 400", async () => {
+    const run = vi.fn(async () =>
+      subprocessResult({
+        exitCode: 1,
+        stderr: JSON.stringify({ error: "Invalid MusicXML: malformed score" }),
+      })
+    );
+    const server = await listen("/api/analyze", createAnalyzeRoute({ runner: { run } }));
+    servers.push(server);
+
+    const response = await post(server, "/api/analyze", { source: "<bad/>" });
+    const json = (await response.json()) as ApiEnvelope<unknown>;
+
+    expect(response.status).toBe(400);
+    expect(json.ok).toBe(false);
+    if (!json.ok) {
+      expect(json.error).toMatchObject({
+        code: "invalid_request",
+        message: "Invalid MusicXML. Check the uncompressed score.",
+      });
+    }
+  });
+
   it("maps theory.py failures without exposing raw internal diagnostics", async () => {
     const run = vi.fn(async () =>
       subprocessResult({ exitCode: 1, stderr: JSON.stringify({ error: "malformed MusicXML" }) })

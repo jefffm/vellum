@@ -5,8 +5,10 @@ import {
   type AlfabetoLookupResult,
 } from "./lib/alfabeto/index.js";
 import { createBaroqueGuitarInstance } from "./lib/instrument-instance.js";
-import { InstrumentModel } from "./lib/instrument-model.js";
 import { assertAuthorityPathRuntime } from "./lib/authority-path-runtime.js";
+import { distinctCourseAssignments, InstrumentModel } from "./lib/instrument-model.js";
+import { parseLilyPondDuration } from "./lib/music-utils.js";
+import { noteToMidi } from "./lib/pitch.js";
 import { errorMessage } from "./lib/errors.js";
 import { runTheoryOperation, type TheoryValue } from "./theory.js";
 import { formatPositions, instrumentTool, toolError, toolResult } from "./lib/tool-helpers.js";
@@ -20,7 +22,8 @@ import {
   TabulateParamsSchema,
   TheoryParamsSchema,
   VoicingsParamsSchema,
-  type Bar,
+  type CheckPlayabilityParams,
+  type PassageNote,
   type PlayabilityResult,
   type TabPosition,
   type Violation,
@@ -34,7 +37,7 @@ export const tabulateTool: AgentTool<typeof TabulateParamsSchema, { positions: T
     "Find all playable course/fret positions for a pitch on a historical plucked instrument.",
   parameters: TabulateParamsSchema,
   execute: async (_toolCallId, params) =>
-    instrumentTool(params.instrument, (model) => {
+    instrumentTool(params, (model) => {
       const positions = model.positionsForPitch(params.pitch);
       const summary =
         positions.length === 0
@@ -52,7 +55,7 @@ export const voicingsTool: AgentTool<typeof VoicingsParamsSchema, { voicings: Vo
     "Enumerate playable chord voicings for a set of pitches on a historical plucked instrument.",
   parameters: VoicingsParamsSchema,
   execute: async (_toolCallId, params) =>
-    instrumentTool(params.instrument, (model) => {
+    instrumentTool(params, (model) => {
       const voicings = model.voicingsForChord(params.notes, params.max_stretch);
       const summary =
         voicings.length === 0
@@ -70,11 +73,12 @@ export const checkPlayabilityTool: AgentTool<
   name: "check_playability",
   label: "Check Playability",
   description:
-    "Validate a passage against instrument range, stretch, course conflict, and right-hand constraints.",
+    "Check pitches, fingerings and holds within each bar. Set onset in quarters from bar start. " +
+    "Notes without onsets attack together at 0. Split holds at barlines.",
   parameters: CheckPlayabilityParamsSchema,
   execute: async (_toolCallId, params) =>
-    instrumentTool(params.instrument, (model) => {
-      const details = checkPlayability(model, params.bars);
+    instrumentTool(params, (model) => {
+      const details = checkPlayability(model, params);
       const summary =
         details.violations.length === 0
           ? `Passage is playable on ${params.instrument}. Difficulty: ${details.difficulty}.`
@@ -208,53 +212,107 @@ function formatTheoryResult(operation: string, result: TheoryValue): string {
   return `${operation}: ${result.roman} in ${result.key} = ${result.chord}`;
 }
 
-function checkPlayability(model: InstrumentModel, bars: Bar[]): PlayabilityResult {
+type HeldPosition = TabPosition & { end: number };
+
+function durationInQuarters(duration: PassageNote["duration"]): number {
+  if (typeof duration !== "string") return duration ?? 0;
+  const { numerator, denominator } = parseLilyPondDuration(duration).quarters;
+  return numerator / denominator;
+}
+
+function checkPlayability(
+  model: InstrumentModel,
+  { bars, instrument }: CheckPlayabilityParams
+): PlayabilityResult {
   assertAuthorityPathRuntime("authority.validator.ergonomic-thresholds", "production");
   const violations: Violation[] = [];
   let difficultyScore = 0;
 
   for (const bar of bars) {
+    const attacks = new Map<number, PassageNote[]>();
     const positions: TabPosition[] = [];
-
-    if (bar.notes.length > 4) {
-      violations.push({
-        bar: bar.bar,
-        type: "rh_pattern",
-        description: `Bar ${bar.bar} has ${bar.notes.length} simultaneous notes; more than 4 is not feasible`,
-      });
-      difficultyScore = Math.max(difficultyScore, 2);
-    } else if (bar.notes.length > 3 && model.courseCount() > 5) {
-      difficultyScore = Math.max(difficultyScore, 2);
-    }
-
     for (const note of bar.notes) {
-      if (!note.position) {
-        if (model.positionsForPitch(note.pitch).length === 0) {
-          violations.push({
-            bar: bar.bar,
-            type: "out_of_range",
-            description: `Pitch ${note.pitch} is outside the playable range`,
-          });
-          difficultyScore = Math.max(difficultyScore, 1);
-        }
-        continue;
-      }
-
-      const rangeViolation = validatePositionRange(model, note.position, bar.bar);
-
-      if (rangeViolation) {
-        violations.push(rangeViolation);
-        difficultyScore = Math.max(difficultyScore, 1);
-        continue;
-      }
-
-      positions.push(note.position);
+      const onset = note.onset ?? 0;
+      if (!attacks.has(onset)) attacks.set(onset, []);
+      attacks.get(onset)!.push(note);
     }
 
-    const playability = model.isPlayable(positions);
-    for (const violation of playability.violations) {
-      violations.push({ ...violation, bar: bar.bar });
-      difficultyScore = Math.max(difficultyScore, violation.type === "stretch" ? 2 : 1);
+    // A pitch-only note can have alternatives. Keep each possible fingering until
+    // release so it cannot silently switch courses midway through a hold.
+    let held: HeldPosition[][] = [[]];
+    for (const [onset, notes] of [...attacks].sort(([a], [b]) => a - b)) {
+      const flag = (type: Violation["type"], description: string) => {
+        violations.push({ bar: bar.bar, type, description: `At quarter ${onset}: ${description}` });
+      };
+      const attack =
+        instrument === "baroque-lute-13"
+          ? (notes.find((note) => note.attack !== undefined)?.attack ?? "together")
+          : "together";
+      if (
+        instrument === "baroque-lute-13" &&
+        notes.some((note) => note.attack !== undefined && note.attack !== attack)
+      ) {
+        flag("rh_pattern", "Conflicting attack types at the same onset. Choose one for the chord.");
+      } else if (attack === "together" && notes.length > 4) {
+        flag("rh_pattern", `${notes.length} simultaneous attacks exceed the four-finger pattern`);
+        difficultyScore = 2;
+      } else if (notes.length > 3 && model.courseCount() > 5) {
+        difficultyScore = 2;
+      }
+
+      const choices: HeldPosition[][] = [];
+      for (const { position, pitch, duration } of notes) {
+        const end = onset + durationInQuarters(duration);
+        if (position) {
+          const violation = validatePositionRange(model, position, bar.bar);
+          if (violation) {
+            flag(violation.type, violation.description);
+            continue;
+          }
+          const sounding = model.soundingPitch(position.course, position.fret);
+          if (noteToMidi(sounding) !== noteToMidi(pitch)) {
+            flag(
+              "pitch_mismatch",
+              `Course ${position.course}, fret ${position.fret} sounds ${sounding}, expected ${pitch}`
+            );
+          }
+          positions.push(position);
+          choices.push([{ ...position, end }]);
+        } else {
+          const options = model.positionsForPitch(pitch);
+          if (options.length === 0) {
+            flag("out_of_range", `Pitch ${pitch} is outside the playable range for this tuning`);
+            continue;
+          }
+          choices.push(options.map((option) => ({ ...option, end })));
+        }
+      }
+
+      const next = new Map<string, HeldPosition[]>();
+      let stretch: Violation | undefined;
+      for (const previous of held) {
+        const sustained = previous.filter((pos) => pos.end > onset).map((pos) => [pos]);
+        for (const assignment of distinctCourseAssignments([...sustained, ...choices])) {
+          const result = model.isPlayable(assignment);
+          if (!result.ok) {
+            stretch = result.violations[0];
+            continue;
+          }
+          const remaining = assignment.filter((pos) => pos.end > onset);
+          next.set(JSON.stringify(remaining), remaining);
+        }
+      }
+
+      if (next.size === 0) {
+        if (stretch) {
+          flag("stretch", stretch.description);
+          difficultyScore = 2;
+        } else {
+          flag("same_course", "Cannot assign held and newly attacked notes to distinct courses");
+        }
+        break;
+      }
+      held = [...next.values()];
     }
 
     if (countPositionShifts(positions) > 2) {
@@ -299,7 +357,7 @@ function validatePositionRange(
     };
   }
 
-  if (model.isDiapason(position.course) && position.fret !== 0) {
+  if (!model.isFretted(position.course) && position.fret !== 0) {
     return {
       bar,
       type: "out_of_range",
@@ -339,7 +397,10 @@ function formatVoicings(voicings: Voicing[]): string {
   return voicings
     .map((voicing, index) => {
       const positions = voicing.positions
-        .map((position) => `course ${position.course} fret ${position.fret}`)
+        .map((position) => {
+          const fallback = position.quality === "fretted_diapason" ? " (fretted diapason)" : "";
+          return `course ${position.course} fret ${position.fret}${fallback}`;
+        })
         .join(", ");
       return `${index + 1}. stretch ${voicing.stretch}, open strings ${voicing.open_strings}, campanella ${voicing.campanella_score}: ${positions}`;
     })

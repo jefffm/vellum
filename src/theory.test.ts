@@ -71,3 +71,13 @@ describe("runTheoryOperation", () => {
     expect(runTheoryOperation({ operation: "enharmonic", args: { note: "C#4" } })).toBe("Db4");
   });
 });
+
+it.each([
+  ["V", "A"],
+  ["iv", "Gm"],
+  ["VI", "Bb"],
+])("accepts the analyzed key name for %s", (roman, chord) => {
+  expect(
+    runTheoryOperation({ operation: "roman_parse", args: { key: "D minor", roman } })
+  ).toMatchObject({ chord });
+});

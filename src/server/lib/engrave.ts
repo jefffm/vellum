@@ -31,6 +31,9 @@ import {
   getInstrumentLyVars,
   validateTemplateId,
 } from "../../lib/instrument-registry.js";
+import { planLuteFingering, FingeringError } from "../../lib/lute-phrase.js";
+import { applyLuteMarks } from "./lute-marks.js";
+import type { Voicing } from "../../types.js";
 import { InstrumentModel } from "../../lib/instrument-model.js";
 import {
   type LyFile,
@@ -106,8 +109,8 @@ export function resolveInstrument(params: EngraveParams): ResolvedInstrument {
   validateTemplateId(params.template);
   const templateId = params.template as EngraveTemplateId;
 
-  const model = loadInstrumentModel(params.instrument);
-  if (params.diapason_scheme) {
+  const model = loadInstrumentModel(params);
+  if (params.diapason_scheme !== undefined) {
     try {
       model.setDiapasonScheme(params.diapason_scheme);
     } catch (error) {
@@ -142,8 +145,22 @@ export function resolveInstrument(params: EngraveParams): ResolvedInstrument {
   return { vars, model, templateId };
 }
 
-function loadInstrumentModel(instrumentId: string): InstrumentModel {
-  const profile = loadProfile(instrumentId);
+function loadInstrumentModel(params: EngraveParams): InstrumentModel {
+  const profile = loadProfile(params.instrument);
+  // Existing arrangement instances have open-only basses. A player-specific
+  // extension of the fingerboard must not change their stored course choices.
+  if (
+    params.instrument === "baroque-lute-13" &&
+    params.instrument_instance_digest &&
+    profile.diapason_start
+  ) {
+    const stopped = profile.diapason_start - 1;
+    return InstrumentModel.fromProfile({
+      ...profile,
+      fretted_courses: stopped,
+      open_courses: profile.courses && profile.courses - stopped,
+    });
+  }
   return InstrumentModel.fromProfile(profile);
 }
 
@@ -156,10 +173,20 @@ export function validateEvents(
   bars: EngraveBar[],
   model: InstrumentModel,
   params: EngraveParams
-): { warnings: string[] } {
+): { warnings: string[]; voicings: Voicing[][] } {
+  const voicings: Voicing[][] = [];
+  const lute = params.instrument === "baroque-lute-13";
   const errors: ValidationDetail[] = [];
   const warnings: string[] = [];
   const maxStretch = model.maxStretch();
+
+  if (!lute && params.fingering !== undefined) {
+    errors.push({
+      bar: 0,
+      field: "fingering",
+      message: "Hand fingering is supported on baroque-lute-13 only.",
+    });
+  }
 
   // Validate global time signature
   if (params.time) {
@@ -230,6 +257,8 @@ export function validateEvents(
       const event = bar.events[evIdx];
       const evNum = evIdx + 1;
 
+      const options: Voicing[] = [];
+      if (lute) voicings.push(options);
       // Duration validation (applies to all event types)
       if (!isValidDuration(event.duration)) {
         errors.push({
@@ -240,33 +269,52 @@ export function validateEvents(
         });
       }
 
-      if (event.type === "note") {
-        if (event.input === "position") {
-          validatePositionEntry(event.course, event.fret, model, barNum, evNum, errors);
-        } else {
-          validatePitchEntry(event.pitch, barNum, evNum, errors);
+      if (event.type === "note" || event.type === "chord") {
+        const before = errors.length;
+        const members = event.type === "note" ? [event] : event.positions;
+        if (
+          !lute &&
+          (members.some((n) => n.left || n.right || n.role) ||
+            (event.type === "chord" ? event.attack : event.left_slur))
+        ) {
+          errors.push({
+            bar: barNum,
+            event: evNum,
+            field: "fingering",
+            message: "Hand fingering is supported on baroque-lute-13 only.",
+          });
         }
-      } else if (event.type === "chord") {
-        // Stretch check: only within this chord (simultaneous notes)
-        const chordFrets: number[] = [];
-
-        for (const pos of event.positions) {
-          if (pos.input === "position") {
-            validatePositionEntry(pos.course, pos.fret, model, barNum, evNum, errors);
-            chordFrets.push(pos.fret);
-          } else {
-            validatePitchEntry(pos.pitch, barNum, evNum, errors);
+        const choices = members.map((pos) => {
+          if (pos.input === "pitch") {
+            return validatePitchEntry(pos.pitch, model, barNum, evNum, errors);
           }
-        }
+          validatePositionEntry(pos.course, pos.fret, model, barNum, evNum, errors);
+          return errors.length === before ? [model.tabPosition(pos.course, pos.fret)] : [];
+        });
+        if (errors.length !== before) continue;
 
-        // Per-chord stretch check
-        const frettedOnly = chordFrets.filter((f) => f > 0);
-        if (frettedOnly.length >= 2) {
-          const span = Math.max(...frettedOnly) - Math.min(...frettedOnly);
-          if (span > maxStretch) {
-            warnings.push(
-              `Bar ${barNum}, event ${evNum}: chord fret span ${span} exceeds comfortable stretch of ${maxStretch} frets`
-            );
+        // Keep over-stretched shapes available for the existing engraving warning.
+        const shapes = model.voicingsForPositions(choices, Infinity);
+        if (!shapes.length) {
+          errors.push({
+            bar: barNum,
+            event: evNum,
+            field: "positions",
+            message: "The simultaneous notes cannot be assigned to distinct courses",
+          });
+          continue;
+        }
+        const selected =
+          shapes.find((shape) => shape.stretch <= maxStretch) ??
+          shapes.reduce((a, b) => (a.stretch <= b.stretch ? a : b));
+        if (selected.stretch > maxStretch) {
+          warnings.push(
+            `Bar ${barNum}, event ${evNum}: chord fret span ${selected.stretch} exceeds comfortable stretch of ${maxStretch} frets`
+          );
+        }
+        if (lute) {
+          for (const shape of shapes) {
+            if (shape.stretch <= Math.max(maxStretch, selected.stretch)) options.push(shape);
           }
         }
       } else if (event.type === "alfabeto" || event.type === "alfabeto_chord") {
@@ -284,7 +332,7 @@ export function validateEvents(
     throw new EngraveValidationError(`Validation failed: ${summary}`, errors);
   }
 
-  return { warnings };
+  return { warnings, voicings };
 }
 
 /**
@@ -366,7 +414,7 @@ function validatePositionEntry(
     return;
   }
 
-  if (model.isDiapason(course) && fret !== 0) {
+  if (!model.isFretted(course) && fret !== 0) {
     errors.push({
       bar: barNum,
       event: evNum,
@@ -378,12 +426,23 @@ function validatePositionEntry(
 
 function validatePitchEntry(
   pitch: string,
+  model: InstrumentModel,
   barNum: number,
   evNum: number,
   errors: ValidationDetail[]
-): void {
+) {
   try {
     parsePitch(pitch);
+    const choices = model.positionsForPitch(pitch);
+    if (!choices.length) {
+      errors.push({
+        bar: barNum,
+        event: evNum,
+        field: "pitch",
+        message: `No playable position for ${pitch} in the selected tuning`,
+      });
+    }
+    return choices;
   } catch {
     errors.push({
       bar: barNum,
@@ -391,6 +450,7 @@ function validatePitchEntry(
       field: "pitch",
       message: `Invalid pitch "${pitch}". Expected scientific notation like "C4", "Eb3", "F#5"`,
     });
+    return [];
   }
 }
 
@@ -463,7 +523,8 @@ function validateAlfabetoEvent(
 export function eventsToLeaves(
   bars: EngraveBar[],
   params: EngraveParams,
-  model: InstrumentModel
+  model: InstrumentModel,
+  courses?: number[][]
 ): LyLeaf[] {
   assertAuthorityPathRuntime("authority.compiler.notation-projection", "production");
   const leaves: LyLeaf[] = [];
@@ -480,7 +541,7 @@ export function eventsToLeaves(
 
       const indicators = buildLeadingIndicators(params, bar, isFirstLeaf, isFirstBar, isFirstInBar);
       indicators.push(...eventIdentityIndicators(event));
-      const leaf = resolveEvent(event, model, indicators);
+      const leaf = resolveEvent(event, model, indicators, courses?.[leaves.length]);
 
       if (isLastInBar) {
         leaf.indicators.push({ kind: "bar_check" });
@@ -517,7 +578,8 @@ function eventIdentityIndicators(event: EngraveMusicEvent): LyIndicator[] {
 function resolveEvent(
   event: EngraveMusicEvent,
   model: InstrumentModel,
-  indicators: LyIndicator[]
+  indicators: LyIndicator[],
+  courses?: number[]
 ): LyLeaf {
   const rhythmicIndicators: LyIndicator[] = [
     ...(event.tuplet_start
@@ -549,32 +611,29 @@ function resolveEvent(
   );
   if (event.type === "note") {
     const afterIndicators = noteIndicators(event);
-    const allIndicators = [...indicators, ...afterIndicators, ...closingIndicators];
+    const allIndicators = [...indicators, ...afterIndicators];
 
-    if (event.input === "position") {
-      const pitch = model.soundingPitch(event.course, event.fret);
-      const lyPitch = scientificToLilyPond(pitch);
-      return lyNote(lyPitch, event.duration, [
-        ...allIndicators,
-        { kind: "literal", text: `\\${event.course}`, site: "after" },
-      ]);
-    } else {
-      const lyPitch = scientificToLilyPond(event.pitch);
-      return lyNote(lyPitch, event.duration, allIndicators);
+    const pitch =
+      event.input === "position" ? model.soundingPitch(event.course, event.fret) : event.pitch;
+    const course = event.input === "position" ? event.course : courses?.[0];
+    if (course !== undefined) {
+      allIndicators.push({ kind: "literal", text: `\\${course}`, site: "after" });
     }
+    return lyNote(scientificToLilyPond(pitch), event.duration, [
+      ...allIndicators,
+      ...closingIndicators,
+    ]);
   }
 
   if (event.type === "chord") {
-    const pitches: string[] = [];
-
-    for (const pos of event.positions) {
-      if (pos.input === "position") {
-        const pitch = model.soundingPitch(pos.course, pos.fret);
-        pitches.push(`${scientificToLilyPond(pitch)}\\${pos.course}`);
-      } else {
-        pitches.push(scientificToLilyPond(pos.pitch));
-      }
-    }
+    const pitches = event.positions.map((pos, index) => {
+      const tie = pos.tie && !event.tie ? "~" : "";
+      const pitch =
+        pos.input === "position" ? model.soundingPitch(pos.course, pos.fret) : pos.pitch;
+      const course = pos.input === "position" ? pos.course : courses?.[index];
+      const string = course === undefined ? "" : `\\${course}`;
+      return scientificToLilyPond(pitch) + tie + string;
+    });
 
     const afterIndicators: LyIndicator[] = [];
     if (event.tie) afterIndicators.push({ kind: "tie" });
@@ -731,9 +790,29 @@ export function engrave(params: EngraveParams): EngraveResult {
   const { vars, model, templateId } = resolveInstrument(params);
 
   // Step 2: Validate events (tab + global time/key)
-  const { warnings } = validateEvents(params.bars, model, params);
+  const { warnings, voicings } = validateEvents(params.bars, model, params);
   for (const voice of params.notation_voices ?? []) {
     validateEvents(voice.bars, model, params);
+  }
+  let fingering: EngraveResult["fingering"];
+  if (params.instrument === "baroque-lute-13") {
+    try {
+      fingering = planLuteFingering(params, model, voicings);
+    } catch (error) {
+      if (!(error instanceof FingeringError)) throw error;
+      throw new EngraveValidationError(error.message, [
+        { bar: error.bar, event: error.event, field: "fingering", message: error.message },
+      ]);
+    }
+    for (const { bar, event, notes } of fingering) {
+      for (const pos of notes) {
+        if (pos.fret && model.isDiapason(pos.course) && !pos.held) {
+          warnings.push(
+            `Bar ${bar}, event ${event}: fretted diapason on course ${pos.course}, fret ${pos.fret}`
+          );
+        }
+      }
+    }
   }
 
   // Step 2b: Validate melody if present
@@ -742,7 +821,9 @@ export function engrave(params: EngraveParams): EngraveResult {
   }
 
   // Step 3: Resolve pitches → LyLeaf[]
-  const musicLeaves = eventsToLeaves(params.bars, params, model);
+  const courses = fingering?.map((event) => event.notes.map((note) => note.course));
+  const musicLeaves = eventsToLeaves(params.bars, params, model, courses);
+  if (fingering) applyLuteMarks(musicLeaves, fingering, params.fingering ?? "clean");
   const notationVoiceLeaves = params.notation_voices?.map((voice) => ({
     id: voice.id,
     leaves: eventsToLeaves(voice.bars, params, model),
@@ -764,6 +845,7 @@ export function engrave(params: EngraveParams): EngraveResult {
   return {
     source,
     warnings: [...warnings, ...templateWarnings],
+    ...(fingering && { fingering }),
   };
 }
 

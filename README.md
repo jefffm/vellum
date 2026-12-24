@@ -37,6 +37,8 @@ _“Greensleeves” for soprano and five-course baroque guitar. Click the image 
   targets.
 - Apply target-specific mechanics: five-course guitar technique and alfabeto, calibrated lute
   reaches and diapasons, and coherent classical-guitar voice planning.
+- Preview [both hands for 13-course lute](docs/13-course-arranging/fingering.md) in Clean,
+  Editorial and Study views.
 - Produce PDF, browser preview, LilyPond, MIDI, and a synthesized Audio Preview from the same saved
   Arrangement Score.
 - Follow playback in the rendered score, loop and seek, and mute or solo semantic musical parts.

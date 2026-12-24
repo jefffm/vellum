@@ -2,7 +2,7 @@ import type { AgentTool } from "@mariozechner/pi-agent-core";
 import { assertAuthorityPathRuntime } from "./lib/authority-path-runtime.js";
 import { loadBrowserProfile } from "./lib/browser-profiles.js";
 import { errorMessage } from "./lib/errors.js";
-import { PITCH_TO_LILYPOND } from "./lib/pitch.js";
+import { InstrumentModel } from "./lib/instrument-model.js";
 import { toolError, toolResult } from "./lib/tool-helpers.js";
 import { DiapasonsParamsSchema } from "./types.js";
 
@@ -63,20 +63,6 @@ function findScheme(
   return undefined;
 }
 
-function buildLilypondSyntax(pitches: string[]): string {
-  const lilyParts: string[] = [];
-
-  for (let i = pitches.length - 1; i >= 0; i--) {
-    const lyName = PITCH_TO_LILYPOND[pitches[i]] ?? pitches[i].toLowerCase();
-    // Courses in the upper range get one comma (octave 2),
-    // last two courses get two commas (octave 1)
-    const octaveSuffix = i < pitches.length - 2 ? "," : ",,";
-    lilyParts.push(`${lyName}${octaveSuffix}`);
-  }
-
-  return `\\stringTuning <${lilyParts.join(" ")}>`;
-}
-
 assertAuthorityPathRuntime("authority.parameter.diapason-selection-defaults", "production");
 export const diapasonsTool: AgentTool<typeof DiapasonsParamsSchema, DiapasonsResult> = {
   name: "diapasons",
@@ -102,15 +88,16 @@ export const diapasonsTool: AgentTool<typeof DiapasonsParamsSchema, DiapasonsRes
         );
       }
 
-      const startCourse = (profile.fretted_courses ?? 0) + 1;
-      const courses: DiapasonCourse[] = match.pitches.map((pitch, i) => ({
-        course: startCourse + i,
-        pitch,
+      const model = InstrumentModel.fromProfile(profile);
+      model.setDiapasonScheme(match.name);
+      const courses = Array.from(model.diapasonPitches().keys(), (course, i) => ({
+        course,
+        pitch: match.pitches[i],
       }));
+      const startCourse = courses[0].course;
+      const lilypondSyntax = model.diapasonTuning();
 
-      const lilypondSyntax = buildLilypondSyntax(match.pitches);
-
-      const summary = `${params.key} diapasons for ${instrumentId}: ${match.pitches.join(" ")} (courses ${startCourse}-${startCourse + match.pitches.length - 1}). LilyPond: ${lilypondSyntax}`;
+      const summary = `${params.key} diapasons for ${instrumentId}: ${match.pitches.join(" ")} (courses ${startCourse}-${startCourse + match.pitches.length - 1}). Pass diapason_scheme="${match.name}" to tabulate, voicings, check_playability and engrave. LilyPond: ${lilypondSyntax}`;
 
       const details: DiapasonsResult = {
         key: params.key,

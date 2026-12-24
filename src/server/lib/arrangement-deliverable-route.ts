@@ -92,10 +92,22 @@ export function createArrangementRestoreRoute(store = new WorkspaceStore()): Req
           "conflict"
         );
       }
+      const arrangement = store.getArrangementScore(workspaceId, arrangementId);
+      const luteParams =
+        arrangement.targetConfiguration.instrumentId === "baroque-lute-13"
+          ? arrangementToEngraveParams(
+              arrangement,
+              store.getNormalizedScore(
+                workspaceId,
+                store.getAnalysisRecord(workspaceId, arrangement.analysisRecordId).normalizedScoreId
+              )
+            )
+          : undefined;
       response.json({
         ok: true,
         data: {
           compiled: {
+            luteParams,
             source: text("lilypond"),
             svg,
             artifactPolicyVersion: generatedArtifactSecurity.policyVersion,
@@ -138,12 +150,16 @@ export function createArrangementCompileRoute(
           const arrangement = store.getArrangementScore(workspaceId, arrangementId);
           const analysis = store.getAnalysisRecord(workspaceId, arrangement.analysisRecordId);
           const score = store.getNormalizedScore(workspaceId, analysis.normalizedScoreId);
+          const luteParams =
+            arrangement.targetConfiguration.instrumentId === "baroque-lute-13"
+              ? arrangementToEngraveParams(arrangement, score)
+              : undefined;
           const source = arrangement.targetConfiguration.notationLayouts.includes("continuo-score")
             ? continuoArrangementToLilyPond(arrangement, score)
             : arrangement.targetConfiguration.instrumentId === "renaissance-lute-6" &&
                 arrangement.events.some((event) => event.role === "source_voice")
               ? imitativeArrangementToLilyPond(arrangement, score)
-              : engrave(arrangementToEngraveParams(arrangement, score)).source;
+              : engrave(luteParams ?? arrangementToEngraveParams(arrangement, score)).source;
           const compiled = await compileLilyPond({ source, format: "both" }, runner, 60_000);
           const deliverables = [
             persistDeliverable(store, workspaceId, arrangement, {
@@ -184,7 +200,7 @@ export function createArrangementCompileRoute(
                 ]
               : []),
           ];
-          response.json({ ok: true, data: { ...compiled, source, deliverables } });
+          response.json({ ok: true, data: { ...compiled, source, deliverables, luteParams } });
         }
       );
     } catch (error) {

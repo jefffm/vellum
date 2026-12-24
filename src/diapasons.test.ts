@@ -141,13 +141,12 @@ describe("diapasons tool", () => {
     expect(result.details.schemeName).toBe("d_major");
   });
 
-  it("assigns correct course numbers starting after fretted courses", async () => {
+  it("keeps the retunable basses on courses 7-13 even with eleven frettable courses", async () => {
     const result = await diapasonsTool.execute("call-1", {
       key: "D minor",
       instrument: "baroque-lute-13",
     });
 
-    // baroque-lute-13 has 6 fretted courses, so diapasons start at 7
     expect(result.details.courses[0].course).toBe(7);
     expect(result.details.courses[6].course).toBe(13);
   });

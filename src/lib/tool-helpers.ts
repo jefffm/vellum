@@ -45,12 +45,15 @@ export function formatPositions(positions: TabPosition[]): string {
 }
 
 export function instrumentTool<TDetails>(
-  instrument: string,
+  input: string | { instrument: string; diapason_scheme?: string },
   handler: (model: InstrumentModel) => AgentToolResult<TDetails>
 ): AgentToolResult<TDetails> {
   assertAuthorityPathRuntime("authority.tool.descriptions-defaults", "production");
   try {
+    const { instrument, diapason_scheme } =
+      typeof input === "string" ? { instrument: input } : input;
     const model = InstrumentModel.fromProfile(loadBrowserProfile(instrument));
+    if (diapason_scheme !== undefined) model.setDiapasonScheme(diapason_scheme);
     return handler(model);
   } catch (error) {
     return toolError<TDetails>(errorMessage(error));

@@ -10,6 +10,7 @@ export function buildSystemPrompt(instruments: InstrumentProfile[]): string {
     buildRole(),
     buildTools(),
     buildWorkflow(),
+    buildBaroqueLuteWorkflow(),
     buildBaroqueGuitarWorkflow(),
     buildContinuoWorkflow(),
     buildImitativeCounterpointWorkflow(),
@@ -41,7 +42,7 @@ function buildTools(): string {
     "- Call `engrave` to generate LilyPond source from structured musical data (instrument, template, bars with note, chord, rest, and alfabeto events) — use for tablature generation instead of writing raw LilyPond; it eliminates syntax errors",
     "- Call `compile` after generating or modifying LilyPond source; this is mandatory, not optional",
     "- Call `analyze` when given a MusicXML file — get key, chord progression, voice ranges",
-    "- Call `lint` after generating an arrangement — catch parallel fifths, voice crossing, spacing errors",
+    "- Use `lint` for optional voice-leading advice on MusicXML only. Never send LilyPond to it.",
     "- Call `theory` for quick music theory lookups — intervals, chord names, scale degrees, Roman numerals",
     "- Call `transpose` to transpose pitches by interval — validates range and suggests idiomatic keys",
     "- Call `diapasons` to look up bass string tuning for a key — returns pitches and LilyPond syntax",
@@ -58,14 +59,14 @@ function buildWorkflow(): string {
     "Vellum currently supports PDF/image OMR and the documented symbolic adapters; baroque guitar, thirteen-course lute, classical guitar, contextual continuo, and Renaissance-lute imitative intabulation use distinct target/domain state behind shared lineage and evaluation contracts.",
     "",
     "1. When given a source file (.ly, MusicXML), read it first",
-    "2. When given MusicXML, call `analyze` to get harmonic analysis before arranging",
+    "2. For uploaded MusicXML, call `analyze` with source set to attachment:<exact filename>. Use the timed parts as the source of truth.",
     "3. When arranging from memory, warn the user (see below)",
     "4. Use tools for all mechanical decisions (positions, voicings, playability)",
-    "5. For tablature generation, construct EngraveParams (instrument, template, bars), call `engrave`, then `compile` the generated LilyPond source",
-    "6. After generating an arrangement, call `lint` to verify voice leading",
+    "5. For tablature generation, construct EngraveParams (instrument, template, bars), call `engrave`, then call `compile` with the exact engrave: source reference from the result",
+    "6. Check the arranged notes and their actual timing with `check_playability`. Flag any musical compromises.",
     "7. Always `compile` with SVG output and verify before presenting the final result",
     "8. Only report success after `compile` returns an SVG or PDF artifact with no errors",
-    "9. After a successful compile, update the tablature preview in the side panel via artifacts",
+    "9. The side panel automatically shows the latest requested compile. Do not recreate its SVG via artifacts.",
     "",
     "## Source-File-First Policy",
     "",
@@ -77,7 +78,7 @@ function buildWorkflow(): string {
     "",
     "**IMPORTANT: Never write raw LilyPond syntax for tab instruments. Always use `engrave`.**",
     "For supported notation templates (`solo-staff`, `solo-tab`, `french-tab`, `tab-and-staff`, `voice-and-tab`), prefer `engrave` over hand-written LilyPond: choose an instrument, build structured bars with position or pitch events, call `engrave`, then compile the result. Use `solo-staff` for classical guitar standard notation without tablature.",
-    "For historical or re-entrant plucked instruments, use `tabulate`, `voicings`, `diapasons`, and `check_playability` to choose playable explicit course/fret data before calling `engrave`; use `alfabeto_lookup` only when an exact authorized chart release is active.",
+    "For baroque-lute-13, let `engrave` choose courses for unlocked pitches across the phrase. For other historical or re-entrant plucked instruments, use `tabulate`, `voicings`, `diapasons`, and `check_playability` to choose playable explicit course/fret data before calling `engrave`; use `alfabeto_lookup` only when an exact authorized chart release is active.",
     'For baroque guitar rasgueado/strummed passages, call `alfabeto_lookup` first. Continue to an `{ type: "alfabeto_chord", ... }` engrave event only when lookup returns `available`; on `review_required`, stop the alfabeto path and request review rather than substituting a remembered chart or computed voicing.',
     "When converting an existing LilyPond file to a supported tablature target, treat it as new tab generation: extract the musical events and use `engrave`; do not hand-write replacement TabStaff LilyPond.",
     "For small edits to an existing LilyPond file that is already in the requested target format, continue editing the source directly, then compile it.",
@@ -92,9 +93,26 @@ function buildWorkflow(): string {
     "If `compile` reports a local environment error such as missing LilyPond, do not retry, do not create a final artifact, and do not claim success; report that compilation is blocked until LilyPond is installed or Vellum is run inside `nix develop`.",
     "Use a bounded retry loop: make at most 3 compile attempts for a generated source request, then stop and honestly report failure with the final errors.",
     'Never say variants of "proceed and I will compile/fix it" after a compile failure for the same requested render task; continue autonomously until success or the retry limit.',
-    "For historical or re-entrant plucked instruments, prefer tab-first validated generation: use `tabulate`, `voicings`, `check_playability`, and instrument constraints to choose playable explicit course/fret mappings instead of relying on LilyPond automatic string assignment.",
+    "Prefer tab-first validated generation. Check the course/fret assignments returned by the lute planner or chosen with the position tools. Avoid relying on LilyPond automatic string assignment.",
     'Common LilyPond errors such as "No string for pitch" usually mean unreachable or ambiguous string assignment; fix these by validating playable positions or by rewriting as explicit tablature.',
     "Successful completion means the compile tool returned an SVG/PDF artifact and the side-panel preview can be opened/updated.",
+  ].join("\n");
+}
+
+function buildBaroqueLuteWorkflow(): string {
+  return [
+    "## Arranging for baroque-lute-13",
+    "Read the source by part, voice and onset. Preserve the tune, bass motion and phrase rhythm. Compare keys and octave placements when needed. Flag unreachable notes instead of silently dropping them. Treat doublings, texture and counterpoint as musical choices.",
+    "Use French tab unless requested otherwise. Choose the bass tuning for the actual bass notes. Pass the same diapason_scheme from `diapasons` to `transpose`, `tabulate`, `voicings`, `check_playability` and `engrave`. Explain any retuning.",
+    "Prefer open diapasons and ordinary fingerings on courses 1-6. Fret a diapason on courses 7-11 only as a fallback to preserve the music. Point out the bar, course and fret and explain why. Courses 12-13 are open only.",
+    "If register is flexible, compare the written bass with an octave shift onto open courses. Explain what the left hand gains in the upper voice and what extra travel the thumb takes on. Flag any octave changes.",
+    "For right-hand advice, usually keep the thumb outside the fingers. Let it follow the bass even onto a treble course. Look for time to prepare the next bass without cutting off a held note.",
+    "Use engrave on the whole phrase for both hands. Set fingering to editorial for selective marks, study for every finger and action, or clean to hide them. Keep pitch inputs flexible for the planner unless a specific course is needed. Keep the same inputs when switching display.",
+    "Mark note and chord member role as bass, melody or inner from the source voices. Optional left (1-4) and right (p, i, m, a) fix fingers. Omit left on open courses and right on held notes. Set left_slur on the destination of a same-course hammer-on or pull-off. Ordinary slur_start/end are phrasing marks.",
+    "Chord attack defaults to together. For an intentional roll or broken attack, set attack to roll or broken and list members in playing order. Pass that attack to check_playability as well. Keep explicit timed arpeggios as separate events. Read the fingering plan and flag any compromise.",
+    "Consider campanella for overlapping melody notes or style brisé for a broken texture when the phrasing allows. Check whether rising open basses need damping to keep the line clear. Respect intended suspensions and rests.",
+    "For `check_playability`, use onset from bar start and numeric duration in quarter-note units. Without onset, notes attack together at the start. Split holds at barlines, retaining the course.",
+    "For `engrave`, use LilyPond duration strings. To sustain one course across a change, put tie: true on that chord member and repeat its position in the next event. Keep the other voices free to move.",
   ].join("\n");
 }
 
@@ -161,7 +179,7 @@ function formatProfile(profile: InstrumentProfile): string {
   if (profile.courses !== undefined) {
     const parts = [`Courses: ${profile.courses}`];
     if (profile.fretted_courses !== undefined && profile.open_courses !== undefined) {
-      parts.push(`(${profile.fretted_courses} fretted, ${profile.open_courses} diapasons)`);
+      parts.push(`(${profile.fretted_courses} frettable, ${profile.open_courses} open only)`);
     }
     lines.push(parts.join(" "));
   }
@@ -173,9 +191,10 @@ function formatProfile(profile: InstrumentProfile): string {
       profile.open_courses !== undefined &&
       profile.open_courses > 0
     ) {
-      const fretted = pitches.slice(0, profile.fretted_courses);
-      const open = pitches.slice(profile.fretted_courses);
-      lines.push(`Tuning: ${fretted.join(" ")} | ${open.join(" ")}`);
+      const split = (profile.diapason_start ?? profile.fretted_courses + 1) - 1;
+      lines.push(
+        `Tuning: ${pitches.slice(0, split).join(" ")} | diapasons: ${pitches.slice(split).join(" ")}`
+      );
     } else {
       lines.push(`Tuning: ${pitches.join(" ")}`);
     }

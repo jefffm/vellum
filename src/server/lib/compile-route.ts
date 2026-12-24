@@ -45,6 +45,7 @@ export async function compileLilyPond(
 ): Promise<CompileResult> {
   assertAuthorityPathRuntime("authority.compiler.lilypond-execution", "production");
   const format = params.format ?? "svg";
+  const counts = scoreCounts(params.source);
   const runs: SubprocessResult[] = [];
 
   try {
@@ -61,8 +62,7 @@ export async function compileLilyPond(
     if (error instanceof SubprocessError) {
       return {
         errors: [compileEnvironmentError(error)],
-        barCount: countBars(params.source),
-        voiceCount: countVoices(params.source),
+        ...counts,
       };
     }
 
@@ -118,8 +118,7 @@ export async function compileLilyPond(
       ? undefined
       : (readBase64Artifact(files, ".midi") ?? readBase64Artifact(files, ".mid")),
     errors,
-    barCount: countBars(params.source),
-    voiceCount: countVoices(params.source),
+    ...counts,
   };
 }
 
@@ -280,13 +279,26 @@ function readBase64Artifact(files: Map<string, Buffer>, extension: string): stri
   return artifact ? artifact[1].toString("base64") : undefined;
 }
 
-function countBars(source: string): number | undefined {
+function scoreCounts(source: string): Pick<CompileResult, "barCount" | "voiceCount"> {
   const stripped = source.replace(/%.*$/gm, "");
-  const count = (stripped.match(/\|/g) ?? []).length;
-  return count > 0 ? count : undefined;
-}
-
-function countVoices(source: string): number | undefined {
-  const voiceMatches = source.match(/\\new\s+Voice/g) ?? [];
-  return voiceMatches.length > 0 ? voiceMatches.length : undefined;
+  // Vellum's solo, French and tab-and-staff templates repeat the tab line in
+  // helper staves. Count the tab voice once, leaving handwritten scores alone.
+  const tab = stripped.match(
+    /\\new TabStaff \\with \{[^}]*\}\s*\{\s*\\new (?:Tab)?Voice = "(?:music|tab)" \{([^{}]*)\}/
+  );
+  if (tab?.[1].includes("|")) {
+    return { barCount: tab[1].split("|").length - 1, voiceCount: 1 };
+  }
+  const lute = stripped.match(/^lute = \{([^{}]*)\}/m);
+  if (
+    lute &&
+    stripped.includes('\\new Voice = "melody"') &&
+    /\\new (?:Tab)?Voice = "tab"/.test(stripped)
+  ) {
+    return { barCount: lute[1].split("|").length - 1, voiceCount: 2 };
+  }
+  return {
+    barCount: stripped.match(/\|/g)?.length,
+    voiceCount: stripped.match(/\\new\s+(?:Tab)?Voice/g)?.length,
+  };
 }

@@ -1,8 +1,9 @@
 id: baroque-lute-13
 name: "13-Course Baroque Lute (d-minor)"
 courses: 13
-fretted_courses: 6
-open_courses: 7
+fretted_courses: 11
+open_courses: 2
+diapason_start: 7
 tuning:
   - { course: 1, pitch: "f'", note: "F4" }
   - { course: 2, pitch: "d'", note: "D4" }
@@ -25,12 +26,8 @@ diapason_schemes:
   d_major: ["G", "F#", "E", "D", "C#", "B", "A"]
   e_minor: ["G", "F#", "E", "D", "C", "B", "A"]
 constraints:
-  - "Diapasons (courses 7-13) cannot be fretted -- open only"
+  - "Courses 12-13 are open only"
   - "Maximum left-hand stretch: ~4 frets on upper courses"
-  - "Thumb plays courses 4-13; index-middle alternate on 1-3"
-  - "Campanella encouraged -- let notes ring across courses"
-  - "Brise (broken chord) texture is idiomatic, especially in French style"
-  - "Right-hand thumb-under technique for bass runs"
 range:
   lowest: "A1"
   highest: "Db5"

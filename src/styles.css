@@ -210,6 +210,51 @@ chat-panel > div > div:has(agent-interface) {
   text-align: center;
 }
 
+.artifact-preview-header:has(.fingering-preview) > div:first-child {
+  flex-basis: 100%;
+}
+
+.fingering-preview {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  color-scheme: light;
+  color: #48483f;
+  font-size: 0.875rem;
+}
+
+.fingering-preview [data-fingering-status]:empty {
+  display: none;
+}
+
+.fingering-preview select {
+  margin-left: 0.375rem;
+  padding: 0.375rem 0.625rem;
+  border: 1px solid #d7d7d2;
+  border-radius: 0.5rem;
+  background: #fff;
+  color: #202124;
+  font: inherit;
+  cursor: pointer;
+}
+
+.fingering-preview summary {
+  cursor: pointer;
+  color: #675e34;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.fingering-preview p {
+  margin: 0.375rem 0 0;
+  line-height: 1.4;
+}
+
+.artifact-preview-header:has(.fingering-preview details[open]) {
+  overflow: auto;
+}
+
 .artifact-preview-viewport {
   min-width: 0;
   min-height: 0;
@@ -3094,4 +3139,18 @@ chat-panel > div > div:has(agent-interface) {
   .owner-reference-page-atlas-page {
     min-height: 65vh;
   }
+}
+
+.lute-study {
+  width: 95vw;
+  height: 90vh;
+  border: 1px solid #d7d7d2;
+  border-radius: 0.75rem;
+  padding: 0;
+}
+.lute-study::backdrop {
+  background: rgb(0 0 0 / 35%);
+}
+.lute-study > div {
+  height: 100%;
 }

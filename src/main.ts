@@ -4,6 +4,7 @@ import {
   AppStorage,
   ChatPanel,
   CustomProvidersStore,
+  type MessageEditor,
   IndexedDBStorageBackend,
   ProviderKeysStore,
   SessionsStore,
@@ -14,6 +15,7 @@ import "@mariozechner/pi-web-ui/app.css";
 import type { AgentEvent, AgentTool, StreamFn } from "@mariozechner/pi-agent-core";
 
 import { diapasonsTool } from "./diapasons.js";
+import { luteEngraving, mountFingeringControls, installLuteStudy } from "./fingering-preview.js";
 import { fretboardTool } from "./fretboard.js";
 import { loadAllBrowserProfiles } from "./lib/browser-profiles.js";
 import { assertAuthorityPathRuntime } from "./lib/authority-path-runtime.js";
@@ -61,6 +63,7 @@ import { restoreHistoricalTabWorkspace } from "./historical-tab-workspace.js";
 
 export { renderCompilePreview } from "./artifact-preview.js";
 
+import { installScorePicker, scoreMessagesForModel, withScoreSources } from "./score-input.js";
 import "./styles.css";
 
 let appStorageInitialized = false;
@@ -127,15 +130,13 @@ export function createAgent(): Agent {
   const agent = new Agent({
     initialState: {
       systemPrompt,
-      tools: vellumTools,
       model: getModel("openai-codex", "gpt-5.3-codex"),
     },
+    convertToLlm: scoreMessagesForModel,
     streamFn: createStreamFn(),
   });
 
-  agent.subscribe(() => {
-    agent.state.messages = agent.state.messages;
-  });
+  agent.state.tools = vellumTools.map((tool) => withScoreSources(tool, () => agent.state.messages));
 
   return agent;
 }
@@ -162,7 +163,7 @@ function hasSetAgent(element: Element): element is ChatPanel {
   return typeof (element as Partial<ChatPanel>).setAgent === "function";
 }
 
-function installActivityIndicator(agent: Agent): void {
+export function installActivityIndicator(agent: Agent): void {
   const indicator = document.createElement("div");
   indicator.id = "agent-activity-indicator";
   indicator.setAttribute("role", "status");
@@ -171,7 +172,7 @@ function installActivityIndicator(agent: Agent): void {
   indicator.innerHTML = `<span class="agent-activity-spinner" aria-hidden="true"></span><span class="agent-activity-label">Working…</span>`;
   document.body.append(indicator);
 
-  const runningTools = new Set<string>();
+  const runningTools = new Map<string, string>();
   let hideTimer: number | undefined;
 
   const show = (label: string) => {
@@ -191,6 +192,11 @@ function installActivityIndicator(agent: Agent): void {
     }, 300);
   };
 
+  const showRunningTools = () => {
+    const names = new Set(runningTools.values());
+    show(`Running ${Array.from(names).join(", ")}…`);
+  };
+
   const update = (event: AgentEvent) => {
     switch (event.type) {
       case "agent_start":
@@ -203,13 +209,13 @@ function installActivityIndicator(agent: Agent): void {
         }
         return;
       case "tool_execution_start":
-        runningTools.add(event.toolName);
-        show(`Running ${event.toolName}…`);
+        runningTools.set(event.toolCallId, event.toolName);
+        showRunningTools();
         return;
       case "tool_execution_end":
-        runningTools.delete(event.toolName);
+        runningTools.delete(event.toolCallId);
         if (runningTools.size > 0) {
-          show(`Running ${Array.from(runningTools).join(", ")}…`);
+          showRunningTools();
         } else if (agent.state.isStreaming) {
           show("Continuing…");
         } else {
@@ -280,20 +286,40 @@ function isCompileResult(value: unknown): value is CompileResult {
   return Array.isArray(candidate.errors);
 }
 
-function installCompileArtifactPreview(agent: Agent): void {
+export function installCompileArtifactPreview(agent: Agent): void {
+  // Parallel calls start in request order but can finish in either order.
+  let active: { id: string; engraving: ReturnType<typeof luteEngraving> } | undefined;
+  let setPreviewBusy: ReturnType<typeof mountFingeringControls>;
   agent.subscribe((event) => {
-    if (event.type !== "tool_execution_end" || event.toolName !== "compile" || event.isError) {
+    if (event.type === "tool_execution_start" && event.toolName === "compile") {
+      setPreviewBusy?.(true);
+      active = { id: event.toolCallId, engraving: luteEngraving(event.args, agent.state.messages) };
+      return;
+    }
+    if (
+      event.type !== "tool_execution_end" ||
+      event.toolName !== "compile" ||
+      event.toolCallId !== active?.id
+    ) {
+      return;
+    }
+    const { engraving } = active;
+    active = undefined;
+
+    const panel = document.querySelector<HTMLElement>("#artifacts-panel");
+    if (!panel) return;
+
+    const details = (event.result as { details?: unknown } | undefined)?.details;
+    if (!event.isError && isCompileResult(details) && renderCompilePreview(panel, details)) {
+      setPreviewBusy = engraving && mountFingeringControls(panel, engraving);
       return;
     }
 
-    const details = (event.result as { details?: unknown }).details;
-    if (!isCompileResult(details) || details.errors.length > 0) {
-      return;
-    }
-
-    const artifactsPanel = document.querySelector<HTMLElement>("#artifacts-panel");
-    if (artifactsPanel) {
-      renderCompilePreview(artifactsPanel, details);
+    setPreviewBusy?.(false);
+    const meta = panel.querySelector<HTMLElement>(".artifact-preview-meta");
+    if (meta) {
+      meta.textContent =
+        "The latest compile produced no usable preview. Showing the previous version.";
     }
   });
 }
@@ -318,9 +344,13 @@ export async function main(): Promise<void> {
 
   await chatPanel.setAgent(agent, {
     onApiKeyRequired: async () => true,
-    toolsFactory: () => vellumTools,
+    toolsFactory: () => agent.state.tools,
   });
   installSelectionPromptBridge(chatPanel);
+  await chatPanel.updateComplete;
+  await chatPanel.agentInterface?.updateComplete;
+  const editor = chatPanel.agentInterface?.querySelector<MessageEditor>("message-editor");
+  if (editor) installScorePicker(editor);
   installActivityIndicator(agent);
   installCompileRetryGuard(agent);
   installDebugExport(agent);
@@ -594,6 +624,9 @@ function renderGuidedDeliverables(
       select.addEventListener("change", () => render(deliverables[Number(select.value)]!));
       label.append(select);
       header.append(label);
+    }
+    if (deliverable.compiled.luteParams) {
+      installLuteStudy(panel, deliverable.compiled, deliverable.compiled.luteParams);
     }
     installAudioPreviewControls(panel, deliverable.preview);
     installNotationSelection(panel, deliverable);

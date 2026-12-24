@@ -21,7 +21,7 @@ export type LyIndicator =
   | { kind: "tie" }
   | { kind: "ornament"; name: "trill" | "mordent" | "turn" | "prall" }
   | { kind: "bar_check" }
-  | { kind: "literal"; text: string; site: "before" | "after" };
+  | { kind: "literal"; text: string; site: "before" | "after"; tabOnly?: boolean };
 
 // === Leaves ===
 

@@ -284,6 +284,9 @@ export function buildTabStaffWithBlock(vars: InstrumentLyVars, diapasonTuning?: 
     entries.push(`additionalBassStrings = ${diapasonTuning ?? `\\${vars.diapasons}`}`);
   }
 
+  if (vars.tabVoice) {
+    entries.push(`tabStaffLineLayoutFunction = \\${vars.tabVoice.lineLayout}`);
+  }
   return entries;
 }
 
@@ -364,12 +367,10 @@ function stripTabStringIndicators(leaves: LyLeaf[]): LyLeaf[] {
 }
 
 function stripTabOnlyIndicators(indicators: LyIndicator[]): LyIndicator[] {
-  return indicators.filter(
-    (indicator) =>
-      !(
-        indicator.kind === "literal" &&
-        indicator.site === "after" &&
-        (/^\\\d+$/.test(indicator.text) || indicator.text.startsWith("^\\markup"))
-      )
-  );
+  return indicators.filter((indicator) => {
+    if (indicator.kind !== "literal") return true;
+    if (indicator.tabOnly) return false;
+    if (indicator.site === "before") return true;
+    return !/^\\\d+$/.test(indicator.text) && !indicator.text.startsWith("^\\markup");
+  });
 }

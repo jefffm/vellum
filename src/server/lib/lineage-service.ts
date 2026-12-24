@@ -32,7 +32,7 @@ export type ArrangementEventPatch = {
     course: number;
     fret: number;
     pitch: string;
-    quality: "open" | "low_fret" | "high_fret" | "diapason";
+    quality: ArrangementEvent["positions"][number]["quality"];
   }>;
 };
 

@@ -10,6 +10,44 @@ import { AlfabetoChartIdSchema } from "../types.js";
 
 // === Event types (discriminated union) ===
 
+const leftDigit = Type.Union([Type.Literal(1), Type.Literal(2), Type.Literal(3), Type.Literal(4)]);
+const rightDigit = Type.Union([
+  Type.Literal("p"),
+  Type.Literal("i"),
+  Type.Literal("m"),
+  Type.Literal("a"),
+]);
+const attackSchema = Type.Union(
+  [Type.Literal("together"), Type.Literal("roll"), Type.Literal("broken")],
+  {
+    description:
+      "Together requires distinct plucking fingers. For a roll or broken chord, list members in playing order.",
+  }
+);
+const fingeringMode = Type.Union(
+  [Type.Literal("clean"), Type.Literal("editorial"), Type.Literal("study")],
+  {
+    description:
+      "13-course lute. Clean hides fingerings, editorial marks decisions, study prints both hands and action cues.",
+  }
+);
+const handFields = {
+  left: Type.Optional(leftDigit),
+  right: Type.Optional(rightDigit),
+  role: Type.Optional(
+    Type.Union([Type.Literal("bass"), Type.Literal("melody"), Type.Literal("inner")])
+  ),
+};
+const noteFields = {
+  ...handFields,
+  left_slur: Type.Optional(
+    Type.Boolean({
+      description:
+        "Hammer or pull from the preceding single note on the same course, with no fresh pluck.",
+    })
+  ),
+};
+
 const OrnamentSchema = Type.Union([
   Type.Literal("trill"),
   Type.Literal("mordent"),
@@ -32,6 +70,7 @@ const EventIdentityProperties = {
 
 export const PositionNoteSchema = Type.Object({
   ...EventIdentityProperties,
+  ...noteFields,
   type: Type.Literal("note"),
   input: Type.Literal("position"),
   course: Type.Integer({ minimum: 1 }),
@@ -47,6 +86,7 @@ export type PositionNote = Static<typeof PositionNoteSchema>;
 
 export const PitchNoteSchema = Type.Object({
   ...EventIdentityProperties,
+  ...noteFields,
   type: Type.Literal("note"),
   input: Type.Literal("pitch"),
   pitch: Type.String({ minLength: 1 }),
@@ -59,22 +99,33 @@ export const PitchNoteSchema = Type.Object({
 
 export type PitchNote = Static<typeof PitchNoteSchema>;
 
+const memberTie = Type.Optional(
+  Type.Boolean({
+    description: "Sustain just this pitch into the next event on the same course.",
+  })
+);
+
 /** A chord position entry — either course/fret or pitch. */
 const ChordPositionSchema = Type.Union([
   Type.Object({
     input: Type.Literal("position"),
     course: Type.Integer({ minimum: 1 }),
     fret: Type.Integer({ minimum: 0 }),
+    ...handFields,
+    tie: memberTie,
   }),
   Type.Object({
     input: Type.Literal("pitch"),
     pitch: Type.String({ minLength: 1 }),
+    ...handFields,
+    tie: memberTie,
   }),
 ]);
 
 export const ChordEventSchema = Type.Object({
   ...EventIdentityProperties,
   type: Type.Literal("chord"),
+  attack: Type.Optional(attackSchema),
   positions: Type.Array(ChordPositionSchema, { minItems: 2 }),
   duration: Type.String({ minLength: 1 }),
   tie: Type.Optional(Type.Boolean()),
@@ -220,6 +271,7 @@ export const EngraveParamsSchema = Type.Object({
   instrument_instance_digest: Type.Optional(Type.String({ pattern: "^[a-f0-9]{64}$" })),
   stringing: Type.Optional(Type.String({ minLength: 1 })),
   instrument_configuration: Type.Optional(Type.String({ minLength: 1 })),
+  fingering: Type.Optional(fingeringMode),
 
   bars: Type.Array(EngraveBarSchema, { minItems: 1 }),
 
@@ -243,7 +295,35 @@ export type EngraveParams = Static<typeof EngraveParamsSchema>;
 
 // === Result ===
 
+const positive = Type.Integer({ minimum: 1 });
+const fingeringEvent = Type.Object({
+  bar: positive,
+  event: positive,
+  attack: attackSchema,
+  notes: Type.Array(
+    Type.Object({
+      course: positive,
+      fret: Type.Integer({ minimum: 0 }),
+      pitch: Type.String(),
+      left: Type.Optional(leftDigit),
+      right: Type.Optional(rightDigit),
+      held: Type.Optional(Type.Boolean()),
+      slur: Type.Optional(Type.Boolean()),
+      substituteFrom: Type.Optional(leftDigit),
+      showLeft: Type.Optional(Type.Boolean()),
+      showRight: Type.Optional(Type.Boolean()),
+    })
+  ),
+  barre: Type.Optional(
+    Type.Object({ finger: leftDigit, fret: positive, from: positive, to: positive })
+  ),
+  shift: Type.Optional(positive),
+  prepare: Type.Optional(positive),
+  damp: Type.Optional(Type.Array(positive)),
+});
+
 export const EngraveResultSchema = Type.Object({
+  fingering: Type.Optional(Type.Array(fingeringEvent)),
   source: Type.String(),
   warnings: Type.Array(Type.String()),
 });

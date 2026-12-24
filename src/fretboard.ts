@@ -58,7 +58,7 @@ export function renderFretboardSvg(
 
   const nutX = MARGIN_LEFT;
   const topCourseY = MARGIN_TOP;
-  const bottomCourseY = MARGIN_TOP + (coursesShown - 1) * COURSE_SPACING;
+  const bottomCourseY = MARGIN_TOP + (frettedCourseCount - 1) * COURSE_SPACING;
 
   const elements: string[] = [];
 
@@ -72,8 +72,7 @@ export function renderFretboardSvg(
   // Course lines (horizontal)
   for (let c = 1; c <= coursesShown; c++) {
     const y = topCourseY + (c - 1) * COURSE_SPACING;
-    const isDiapason = c > frettedCourseCount;
-    const strokeDash = isDiapason ? ' stroke-dasharray="4,3"' : "";
+    const strokeDash = c > frettedCourseCount ? ' stroke-dasharray="4,3"' : "";
     elements.push(
       `<line x1="${nutX}" y1="${y}" x2="${nutX + fretsShown * FRET_SPACING}" y2="${y}" stroke="#333" stroke-width="1"${strokeDash} />`
     );

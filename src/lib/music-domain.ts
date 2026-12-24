@@ -1,3 +1,4 @@
+import { TabPositionSchema } from "../types.js";
 import { Static, Type } from "@sinclair/typebox";
 import {
   ConstraintSpecificationSchema,
@@ -1860,12 +1861,7 @@ export const ArrangementPositionSchema = Type.Object(
     course: Type.Integer({ minimum: 1 }),
     fret: Type.Integer({ minimum: 0 }),
     pitch: Type.String({ pattern: "^[A-G](?:#|b)?-?\\d+$" }),
-    quality: Type.Union([
-      Type.Literal("open"),
-      Type.Literal("low_fret"),
-      Type.Literal("high_fret"),
-      Type.Literal("diapason"),
-    ]),
+    quality: TabPositionSchema.properties.quality,
     leftHandFinger: Type.Optional(Type.Integer({ minimum: 1, maximum: 4 })),
     handPosition: Type.Optional(Type.Integer({ minimum: 1, maximum: 19 })),
     barreId: Type.Optional(IdSchema),

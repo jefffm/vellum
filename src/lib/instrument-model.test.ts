@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loadProfile } from "../server/profiles.js";
 import type { TabPosition } from "../types.js";
+import { createBaroqueLuteInstance } from "./instrument-instance.js";
 import { InstrumentModel } from "./instrument-model.js";
 
 type PositionCase = {
@@ -73,7 +74,7 @@ describe("InstrumentModel", () => {
     const guitar = modelFor("baroque-guitar-5");
 
     expect(lute.courseCount()).toBe(13);
-    expect(lute.frettedCourseCount()).toBe(6);
+    expect(lute.frettedCourseCount()).toBe(11);
     expect(lute.maxFrets()).toBe(8);
     expect(lute.maxStretch()).toBe(4);
     expect(lute.isFretted(6)).toBe(true);
@@ -82,11 +83,43 @@ describe("InstrumentModel", () => {
     expect(guitar.isDiapason(5)).toBe(false);
   });
 
-  it("keeps diapasons open-only", () => {
+  it("allows stopping diapasons through 11 and keeps 12 and 13 open only", () => {
     const lute = modelFor("baroque-lute-13");
+    for (const course of [7, 8, 9, 10, 11]) {
+      expect(lute.isDiapason(course)).toBe(true);
+      const pitch = lute.pitchAtPosition(course, 1);
+      expect(lute.positionsForPitch(pitch)).toContainEqual({
+        course,
+        fret: 1,
+        quality: "fretted_diapason",
+      });
+    }
+    for (const course of [12, 13]) {
+      expect(() => lute.pitchAtPosition(course, 1)).toThrow(/diapason/i);
+    }
+    expect(lute.positionsForPitch("B1")).toEqual([]);
+    expect(() => modelFor("theorbo-14").pitchAtPosition(7, 1)).toThrow(/diapason/i);
+  });
 
-    expect(() => lute.pitchAtPosition(7, 1)).toThrow(/diapason/i);
+  it("keeps the exact six-stoppable-course instance separate from the player profile", () => {
+    const lute = InstrumentModel.fromProfile(
+      loadProfile("baroque-lute-13"),
+      createBaroqueLuteInstance()
+    );
+    expect(lute.frettedCourseCount()).toBe(6);
+    expect(lute.isFretted(7)).toBe(false);
+    expect(lute.isDiapason(7)).toBe(true);
+    expect(() => lute.soundingPitch(7, 1)).toThrow(/diapason/);
     expect(lute.positionsForPitch("Ab2")).toEqual([]);
+  });
+
+  it("prefers a playable shape on ordinary courses even if stopping a bass reduces stretch", () => {
+    const lute = modelFor("baroque-lute-13");
+    const shapes = lute.voicingsForChord(["B2", "A4"]);
+    expect(shapes[0].positions[0]).toMatchObject({ course: 6, fret: 2 });
+    expect(shapes[0].stretch).toBeGreaterThan(0);
+    expect(shapes.some((s) => s.stretch === 0 && s.positions[0].course === 7)).toBe(true);
+    expect(lute.voicingsForChord(["B2", "A4"], 0)[0].positions[0].quality).toBe("fretted_diapason");
   });
 
   it("switches diapason schemes", () => {
@@ -96,7 +129,7 @@ describe("InstrumentModel", () => {
     lute.setDiapasonScheme("d_major");
 
     expect(lute.diapasonPitches().get(8)).toBe("F#2");
-    expect(lute.positionsForPitch("F#2")).toEqual([{ course: 8, fret: 0, quality: "diapason" }]);
+    expect(lute.positionsForPitch("F#2")[0]).toEqual({ course: 8, fret: 0, quality: "diapason" });
     expect(() => lute.setDiapasonScheme("unknown")).toThrow(/unknown diapason scheme/i);
   });
 

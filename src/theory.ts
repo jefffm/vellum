@@ -1,4 +1,4 @@
-import { Chord, Interval, Key, Note, Progression, RomanNumeral, Scale } from "tonal";
+import { Chord, Interval, Key, Note, RomanNumeral, Scale } from "tonal";
 import { assertAuthorityPathRuntime } from "./lib/authority-path-runtime.js";
 import type { TheoryParams } from "./types.js";
 
@@ -80,13 +80,26 @@ function romanParse(args: Record<string, unknown>): RomanParseResult {
   const key = requireString(args, "key");
   const roman = requireString(args, "roman");
   const parsed = RomanNumeral.get(roman);
-  const chord = Progression.fromRomanNumerals(key, [roman])[0] ?? "";
+  const [tonic, mode] = key.trim().split(/\s+/);
+  if (parsed.empty || !Note.get(tonic).pc) throw new Error("Invalid Roman numeral or tonic");
+  // Tonal parses numerals relative to the major scale. When a key specifies
+  // minor, use its natural degrees except for a diminished leading-tone chord.
+  const naturalMinor =
+    mode?.toLowerCase() === "minor" &&
+    !parsed.acc &&
+    !(parsed.step === 6 && /^(?:°|dim|ø)/.test(parsed.chordType));
+  const root = naturalMinor
+    ? Key.minorKey(tonic).natural.scale[parsed.step]
+    : Note.transpose(tonic, parsed.interval);
+  if (!root) throw new Error("Cannot resolve the requested scale degree");
+  const quality = !parsed.major && !/^(?:m|°|dim|ø)/.test(parsed.chordType) ? "m" : "";
+  const chord = root + quality + parsed.chordType;
 
   return {
     roman: parsed.name || roman,
     key,
     chord,
-    interval: normalizeInterval(parsed.interval ?? ""),
+    interval: normalizeInterval(Interval.distance(tonic, root)),
     chordType: parsed.chordType ?? "",
   };
 }

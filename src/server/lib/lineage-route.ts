@@ -1,3 +1,4 @@
+import { TabPositionSchema } from "../../types.js";
 import { Type } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
 import type { RequestHandler } from "express";
@@ -29,12 +30,7 @@ const ArrangementEventPatchSchema = Type.Object(
           course: Type.Integer({ minimum: 1 }),
           fret: Type.Integer({ minimum: 0 }),
           pitch: Type.String({ minLength: 2 }),
-          quality: Type.Union([
-            Type.Literal("open"),
-            Type.Literal("low_fret"),
-            Type.Literal("high_fret"),
-            Type.Literal("diapason"),
-          ]),
+          quality: TabPositionSchema.properties.quality,
         }),
         { minItems: 1 }
       )

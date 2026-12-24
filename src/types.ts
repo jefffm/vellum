@@ -12,6 +12,7 @@ export const TabPositionSchema = Type.Object({
     Type.Literal("low_fret"),
     Type.Literal("high_fret"),
     Type.Literal("diapason"),
+    Type.Literal("fretted_diapason"),
   ]),
 });
 
@@ -55,6 +56,7 @@ export const ViolationSchema = Type.Object({
     Type.Literal("same_course"),
     Type.Literal("rh_pattern"),
     Type.Literal("out_of_range"),
+    Type.Literal("pitch_mismatch"),
   ]),
   description: Type.String({ minLength: 1 }),
 });
@@ -94,6 +96,7 @@ export type VoiceRange = Static<typeof VoiceRangeSchema>;
 export const ChordAnalysisSchema = Type.Object({
   bar: Type.Integer({ minimum: 0 }),
   beat: Type.Number({ minimum: 0 }),
+  duration: Type.Optional(Type.Number({ minimum: 0, description: "Quarter-note units" })),
   pitches: Type.Array(Pitch),
   chord: Type.Optional(Type.String()),
   romanNumeral: Type.Optional(Type.String()),
@@ -101,11 +104,36 @@ export const ChordAnalysisSchema = Type.Object({
 
 export type ChordAnalysis = Static<typeof ChordAnalysisSchema>;
 
+const sourceTiming = {
+  part: Type.String(),
+  partIndex: Type.Integer({ minimum: 0 }),
+  voice: Type.String(),
+  bar: Type.Integer({ minimum: 0 }),
+  beat: Type.Number({ minimum: 0 }),
+  onset: Type.Number({ minimum: 0, description: "Quarter notes from the start of this bar" }),
+  duration: Type.Number({ minimum: 0, description: "Quarter-note units" }),
+};
+
+export const SourceEventSchema = Type.Union([
+  Type.Object({
+    ...sourceTiming,
+    type: Type.Literal("note"),
+    pitch: Pitch,
+    tie: Type.Optional(
+      Type.Union([Type.Literal("start"), Type.Literal("continue"), Type.Literal("stop")])
+    ),
+  }),
+  Type.Object({ ...sourceTiming, type: Type.Literal("rest") }),
+]);
+
+export type SourceEvent = Static<typeof SourceEventSchema>;
+
 export const AnalysisResultSchema = Type.Object({
   key: Type.String({ minLength: 1 }),
   timeSignature: Type.String({ minLength: 1 }),
   voices: Type.Array(VoiceRangeSchema),
   chords: Type.Array(ChordAnalysisSchema),
+  events: Type.Optional(Type.Array(SourceEventSchema)),
 });
 
 export type AnalysisResult = Static<typeof AnalysisResultSchema>;
@@ -163,6 +191,7 @@ export const InstrumentProfileSchema = Type.Intersect([
       staves: Type.Integer({ minimum: 1 }),
       fretted_courses: Type.Integer({ minimum: 0 }),
       open_courses: Type.Integer({ minimum: 0 }),
+      diapason_start: Type.Integer({ minimum: 1 }),
       fretted_strings: Type.Integer({ minimum: 0 }),
       open_strings: Type.Integer({ minimum: 0 }),
       diapason_schemes: Type.Record(Type.String(), Type.Array(Pitch)),
@@ -235,9 +264,17 @@ export const CompileParamsSchema = Type.Object(
 
 export type CompileParams = Static<typeof CompileParamsSchema>;
 
+const DiapasonScheme = Type.Optional(
+  Type.String({
+    minLength: 1,
+    description: "Bass tuning name returned by diapasons, e.g. d_major.",
+  })
+);
+
 export const TabulateParamsSchema = Type.Object({
   pitch: Pitch,
   instrument: InstrumentId,
+  diapason_scheme: DiapasonScheme,
 });
 
 export type TabulateParams = Static<typeof TabulateParamsSchema>;
@@ -245,6 +282,7 @@ export type TabulateParams = Static<typeof TabulateParamsSchema>;
 export const VoicingsParamsSchema = Type.Object({
   notes: Type.Array(Pitch, { minItems: 1 }),
   instrument: InstrumentId,
+  diapason_scheme: DiapasonScheme,
   max_stretch: Type.Optional(Type.Number({ minimum: 0 })),
 });
 
@@ -252,7 +290,19 @@ export type VoicingsParams = Static<typeof VoicingsParamsSchema>;
 
 export const PassageNoteSchema = Type.Object({
   pitch: Pitch,
-  duration: Type.Optional(Type.String()),
+  attack: Type.Optional(
+    Type.Union([Type.Literal("together"), Type.Literal("roll"), Type.Literal("broken")], {
+      description: "13-course lute. Set once per onset for the whole chord. Defaults to together.",
+    })
+  ),
+  onset: Type.Optional(
+    Type.Number({ minimum: 0, description: "Quarter notes from bar start. Defaults to 0." })
+  ),
+  duration: Type.Optional(
+    Type.Union([Type.Number({ minimum: 0 }), Type.String({ minLength: 1 })], {
+      description: 'Quarter-note units or a LilyPond token such as "4.". Omit for attack only.',
+    })
+  ),
   position: Type.Optional(TabPositionSchema),
   voice: Type.Optional(Type.String()),
 });
@@ -269,11 +319,13 @@ export type Bar = Static<typeof BarSchema>;
 export const CheckPlayabilityParamsSchema = Type.Object({
   bars: Type.Array(BarSchema),
   instrument: InstrumentId,
+  diapason_scheme: DiapasonScheme,
 });
 
 export type CheckPlayabilityParams = Static<typeof CheckPlayabilityParamsSchema>;
 
 export const TransposeParamsSchema = Type.Object({
+  diapason_scheme: DiapasonScheme,
   source: Type.String({ minLength: 1 }),
   interval: Type.String({ minLength: 1 }),
   instrument: InstrumentId,
@@ -303,23 +355,18 @@ export const ChordifyParamsSchema = Type.Object({
 export type ChordifyParams = Static<typeof ChordifyParamsSchema>;
 
 assertAuthorityPathRuntime("authority.tool.descriptions-defaults", "production");
-export const AnalyzeParamsSchema = Type.Object({
-  source: Type.String({
-    description: "MusicXML source as string, or base64-encoded MusicXML file",
-  }),
-  format: Type.Optional(
-    Type.Union([Type.Literal("musicxml"), Type.Literal("lilypond")], { default: "musicxml" })
-  ),
-});
+const musicXmlInput = {
+  source: Type.String({ description: "Uncompressed MusicXML score as XML text" }),
+  format: Type.Optional(Type.Literal("musicxml")),
+};
+
+export const AnalyzeParamsSchema = Type.Object(musicXmlInput);
 
 export type AnalyzeParams = Static<typeof AnalyzeParamsSchema>;
 
 assertAuthorityPathRuntime("authority.tool.descriptions-defaults", "production");
 export const LintParamsSchema = Type.Object({
-  source: Type.String({ description: "LilyPond or MusicXML passage to check" }),
-  format: Type.Optional(
-    Type.Union([Type.Literal("lilypond"), Type.Literal("musicxml")], { default: "lilypond" })
-  ),
+  ...musicXmlInput,
   rules: Type.Optional(
     Type.Array(
       Type.Union([

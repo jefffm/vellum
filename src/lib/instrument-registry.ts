@@ -18,6 +18,8 @@ export type InstrumentLyVars = {
   tabFormat: string;
   /** LilyPond variable name for diapason tunings (only for instruments with diapason courses). */
   diapasons?: string;
+  /** Use a TabVoice with this instrument's custom bass layout. */
+  tabVoice?: { lineLayout: string };
 };
 
 assertAuthorityPathRuntime("authority.validator.instrument-mechanics", "production");
@@ -27,6 +29,7 @@ export const INSTRUMENT_LY_VARS: Record<string, InstrumentLyVars> = {
     stringTunings: "luteStringTunings",
     tabFormat: "luteTabFormat",
     diapasons: "luteDiapasons",
+    tabVoice: { lineLayout: "luteLineLayout" },
   },
   "theorbo-14": {
     include: "instruments/theorbo-14.ily",

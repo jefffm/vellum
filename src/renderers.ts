@@ -39,8 +39,12 @@ const compileRenderer: ToolRenderer<unknown, CompileResult> = {
 
     if (details.svg || details.pdf) {
       const summary = [
-        details.barCount ? `${details.barCount} bars` : undefined,
-        details.voiceCount ? `${details.voiceCount} voices` : undefined,
+        details.barCount
+          ? `${details.barCount} bar${details.barCount === 1 ? "" : "s"}`
+          : undefined,
+        details.voiceCount
+          ? `${details.voiceCount} voice${details.voiceCount === 1 ? "" : "s"}`
+          : undefined,
         details.pdf ? "PDF available" : undefined,
       ].filter(Boolean);
 
@@ -49,7 +53,7 @@ const compileRenderer: ToolRenderer<unknown, CompileResult> = {
           <div class="compile-summary" role="status">
             <span class="compile-summary-icon" aria-hidden="true">✓</span>
             <span>
-              <strong>Compiled successfully</strong> — preview opened
+              <strong>Compiled successfully</strong>
               ${summary.length > 0 ? html`<small>${summary.join(" · ")}</small>` : ""}
             </span>
           </div>

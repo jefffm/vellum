@@ -48,7 +48,7 @@ export function createAnalyzeRoute(options: TheoryRouteOptions = {}): RequestHan
   const timeout = options.timeout ?? DEFAULT_TIMEOUT;
 
   return createApiRoute<AnalyzeParams, AnalysisResult>({
-    validate: (body) => Value.Decode(AnalyzeParamsSchema, body),
+    validate: (body) => Value.Decode(AnalyzeParamsSchema, requireMusicXml(body)),
     handler: async (params) =>
       normalizeAnalysisResult(
         await runTheorySubcommand("analyze", params.source, runner, timeout, options.theoryPath)
@@ -61,12 +61,20 @@ export function createLintRoute(options: TheoryRouteOptions = {}): RequestHandle
   const timeout = options.timeout ?? DEFAULT_TIMEOUT;
 
   return createApiRoute<LintParams, { violations: LintViolation[] }>({
-    validate: (body) => Value.Decode(LintParamsSchema, body),
+    validate: (body) => Value.Decode(LintParamsSchema, requireMusicXml(body)),
     handler: async (params) =>
       normalizeLintResult(
-        await runTheorySubcommand("lint", params.source, runner, timeout, options.theoryPath)
+        await runTheorySubcommand("lint", params.source, runner, timeout, options.theoryPath),
+        params.rules
       ),
   });
+}
+
+function requireMusicXml(body: unknown): unknown {
+  if (isRecord(body) && body.format !== undefined && body.format !== "musicxml") {
+    throw new Error("Only MusicXML is supported. Provide uncompressed MusicXML text.");
+  }
+  return body;
 }
 
 type TheorySubcommand = "chordify" | "analyze" | "lint";
@@ -78,6 +86,9 @@ async function runTheorySubcommand(
   timeout: number,
   theoryPath = defaultTheoryPath()
 ): Promise<unknown> {
+  if (!source.trimStart().startsWith("<")) {
+    throw new ApiRouteError("Expected uncompressed MusicXML text.", 400);
+  }
   const result = await runner.run({
     command: "python3",
     args: [theoryPath, subcommand],
@@ -89,7 +100,10 @@ async function runTheorySubcommand(
     const message =
       parseTheoryError(result.stderr) ??
       `theory.py ${subcommand} exited with code ${result.exitCode}`;
-    throw new ApiRouteError(message, isEmptyInputError(message) ? 400 : 500);
+    if (/^Invalid MusicXML:/i.test(message)) {
+      throw new ApiRouteError("Invalid MusicXML. Check the uncompressed score.", 400);
+    }
+    throw new ApiRouteError(message, 500);
   }
 
   try {
@@ -127,18 +141,21 @@ function normalizeAnalysisResult(value: unknown): AnalysisResult {
     timeSignature: typeof value.timeSignature === "string" ? value.timeSignature : "unknown",
     voices: Array.isArray(value.voices) ? value.voices : [],
     chords: Array.isArray(value.chords) ? value.chords.map(normalizeChord) : [],
+    events: value.events,
   };
 
   return Value.Decode(AnalysisResultSchema, normalized);
 }
 
-function normalizeLintResult(value: unknown): { violations: LintViolation[] } {
+function normalizeLintResult(
+  value: unknown,
+  rules: LintParams["rules"]
+): { violations: LintViolation[] } {
   assertAuthorityPathRuntime("authority.validator.theory-response-normalization", "production");
-  const normalized = {
-    violations: isRecord(value) && Array.isArray(value.violations) ? value.violations : [],
-  };
-
-  return Value.Decode(LintResultSchema, normalized);
+  const { violations } = Value.Decode(LintResultSchema, value);
+  if (!rules || rules.includes("all")) return { violations };
+  const requested = new Set<string>(rules);
+  return { violations: violations.filter((violation) => requested.has(violation.type)) };
 }
 
 function normalizeChord(value: unknown): ChordAnalysis {
@@ -150,6 +167,7 @@ function normalizeChord(value: unknown): ChordAnalysis {
   return Value.Decode(ChordAnalysisSchema, {
     bar: value.bar,
     beat: value.beat,
+    duration: value.duration,
     pitches: value.pitches,
     chord: stringProperty(value, "chord") ?? stringProperty(value, "name"),
     romanNumeral: stringProperty(value, "romanNumeral") ?? stringProperty(value, "roman"),
@@ -172,10 +190,6 @@ function parseTheoryError(stderr: string): string | undefined {
   }
 
   return trimmed;
-}
-
-function isEmptyInputError(message: string): boolean {
-  return /no musicxml input|empty input|stdin/i.test(message);
 }
 
 function stringProperty(value: Record<string, unknown>, key: string): string | undefined {

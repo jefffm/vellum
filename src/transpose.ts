@@ -1,6 +1,7 @@
 import type { AgentTool } from "@mariozechner/pi-agent-core";
 import { Note } from "tonal";
 import { assertAuthorityPathRuntime } from "./lib/authority-path-runtime.js";
+import { InstrumentModel } from "./lib/instrument-model.js";
 import { noteToMidi } from "./lib/pitch.js";
 import { loadBrowserProfile } from "./lib/browser-profiles.js";
 import { errorMessage } from "./lib/errors.js";
@@ -11,6 +12,7 @@ export type TransposeResult = {
   original: string[];
   transposed: string[];
   outOfRange: string[];
+  requiresFrettedDiapason: string[];
   suggestedKeys: string[];
 };
 
@@ -32,9 +34,12 @@ export const transposeTool: AgentTool<typeof TransposeParamsSchema, TransposeRes
   execute: async (_toolCallId, params) => {
     try {
       const profile = loadBrowserProfile(params.instrument);
+      const model = InstrumentModel.fromProfile(profile);
+      if (params.diapason_scheme !== undefined) model.setDiapasonScheme(params.diapason_scheme);
       const original = params.source.trim().split(/\s+/);
       const transposed: string[] = [];
       const outOfRange: string[] = [];
+      const requiresFrettedDiapason: string[] = [];
 
       const range = profile.range;
       const rangeLow = range ? noteToMidi(range.lowest) : undefined;
@@ -51,7 +56,11 @@ export const transposeTool: AgentTool<typeof TransposeParamsSchema, TransposeRes
 
         const midi = Note.midi(result);
 
-        if (midi !== null && rangeLow !== undefined && rangeHigh !== undefined) {
+        if (profile.diapason_schemes) {
+          const [preferred] = model.positionsForPitch(result);
+          if (!preferred) outOfRange.push(result);
+          else if (preferred.quality === "fretted_diapason") requiresFrettedDiapason.push(result);
+        } else if (midi !== null && rangeLow !== undefined && rangeHigh !== undefined) {
           if (midi < rangeLow || midi > rangeHigh) {
             outOfRange.push(result);
           }
@@ -62,12 +71,21 @@ export const transposeTool: AgentTool<typeof TransposeParamsSchema, TransposeRes
 
       const outOfRangeNote =
         outOfRange.length > 0
-          ? ` ${outOfRange.length} out of range: ${outOfRange.join(", ")}.`
+          ? ` ${outOfRange.length} unavailable in this tuning: ${outOfRange.join(", ")}.`
           : " 0 out of range.";
 
-      const summary = `Transposed ${original.length} pitch(es) by ${params.interval}.${outOfRangeNote} Idiomatic keys for ${params.instrument}: ${suggestedKeys.join(", ") || "none listed"}.`;
+      const fallback = requiresFrettedDiapason.length
+        ? ` Requires fretting a diapason in this tuning: ${requiresFrettedDiapason.join(", ")}.`
+        : "";
+      const summary = `Transposed ${original.length} pitch(es) by ${params.interval} to ${transposed.join(" ")}.${outOfRangeNote}${fallback} Common keys for ${params.instrument}: ${suggestedKeys.join(", ") || "none listed"}.`;
 
-      return toolResult(summary, { original, transposed, outOfRange, suggestedKeys });
+      return toolResult(summary, {
+        original,
+        transposed,
+        outOfRange,
+        requiresFrettedDiapason,
+        suggestedKeys,
+      });
     } catch (error) {
       return toolError(errorMessage(error));
     }

@@ -94,9 +94,9 @@ describe("renderFretboardSvg", () => {
     expect(lineMatches.length).toBeGreaterThanOrEqual(13);
   });
 
-  it("uses dashed stroke for diapason courses on lute", () => {
+  it("dashes only the two courses beyond the lute fingerboard", () => {
     const result = renderFretboardSvg([], luteModel());
-    expect(result.svg).toContain('stroke-dasharray="4,3"');
+    expect(result.svg.match(/stroke-dasharray="4,3"/g)).toHaveLength(2);
   });
 
   it("shows 5 course lines for baroque guitar with no dashed courses", () => {

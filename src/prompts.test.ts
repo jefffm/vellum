@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadAllBrowserProfiles } from "./lib/browser-profiles.js";
+import { loadAllBrowserProfiles, loadBrowserProfile } from "./lib/browser-profiles.js";
 import { buildSystemPrompt } from "./prompts.js";
 
 describe("buildSystemPrompt", () => {
@@ -61,6 +61,16 @@ describe("buildSystemPrompt", () => {
     expect(prompt).toContain("When converting an existing LilyPond file");
     expect(prompt).toContain("do not hand-write replacement TabStaff LilyPond");
     expect(prompt).toContain("For small edits to an existing LilyPond file");
+  });
+
+  it("keeps right-hand advice out of the 13-course lute's physical constraints", () => {
+    const lute = loadBrowserProfile("baroque-lute-13");
+    const prompt = buildSystemPrompt([lute]);
+
+    expect(lute.constraints.join(" ")).not.toMatch(/thumb|campanella/i);
+    expect(prompt).not.toMatch(/thumb-under|thumb plays courses 4-13/i);
+    expect(prompt).toContain("thumb outside");
+    expect(prompt).toContain("damping");
   });
 
   it("includes the fail-closed authorized alfabeto workflow", () => {

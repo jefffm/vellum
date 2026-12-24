@@ -42,7 +42,8 @@ describe("instrument browser tools", () => {
       instrument: "baroque-lute-13",
     });
 
-    expect(g2.details.positions).toEqual([{ course: 7, fret: 0, quality: "diapason" }]);
+    expect(g2.details.positions[0]).toEqual({ course: 7, fret: 0, quality: "diapason" });
+    expect(g2.details.positions[1]).toEqual({ course: 8, fret: 2, quality: "fretted_diapason" });
     expect(tooLow.details.positions).toEqual([]);
   });
 
@@ -129,6 +130,58 @@ describe("instrument browser tools", () => {
     expect(result.details.violations).toEqual([]);
     expect(result.details.difficulty).toBe("beginner");
     expect(result.details.flagged_bars).toEqual([]);
+  });
+
+  it.each(["roll", "broken"] as const)("allows a five-note %s on the lute", async (attack) => {
+    const notes = ["D3", "F3", "A3", "D4", "F4"].map((pitch) => ({ pitch }));
+    const result = await checkPlayabilityTool.execute("check", {
+      instrument: "baroque-lute-13",
+      bars: [
+        { bar: 1, notes: notes.map((n, i) => (i === 1 ? { ...n, attack } : n)) },
+        { bar: 2, notes },
+        { bar: 3, notes: notes.map((n) => ({ ...n, attack: "together" })) },
+      ],
+    });
+    expect(result.details.violations).toMatchObject([
+      { bar: 2, type: "rh_pattern" },
+      { bar: 3, type: "rh_pattern" },
+    ]);
+  });
+
+  it("rejects conflicting attacks only within the same onset", async () => {
+    const result = await checkPlayabilityTool.execute("check", {
+      instrument: "baroque-lute-13",
+      bars: [
+        {
+          bar: 1,
+          notes: [
+            { pitch: "D3", attack: "roll" },
+            { pitch: "F3", attack: "roll" },
+            { pitch: "D3", onset: 1, attack: "broken" },
+            { pitch: "F3", onset: 1, attack: "together" },
+          ],
+        },
+      ],
+    });
+    expect(result.details.violations).toMatchObject([
+      { type: "rh_pattern", description: expect.stringMatching(/quarter 1: Conflicting/) },
+    ]);
+  });
+
+  it("still checks a rolled chord's pitches and simultaneous course assignments", async () => {
+    const result = await checkPlayabilityTool.execute("check", {
+      instrument: "baroque-lute-13",
+      bars: [
+        {
+          bar: 1,
+          notes: [
+            { pitch: "D4", attack: "roll", position: { course: 1, fret: 0, quality: "open" } },
+            { pitch: "C5" },
+          ],
+        },
+      ],
+    });
+    expect(result.details.violations.map((v) => v.type)).toEqual(["pitch_mismatch", "same_course"]);
   });
 
   it("fails closed for canonical alfabeto params without fetching or using chart data", async () => {

@@ -1,0 +1,28 @@
+# What makes an arrangement work on a 13-course lute?
+
+For a new MusicXML score, try the same phrase with the bass in different registers. Moving the bass onto an open course can leave a finger free to sustain the tune. It can also leave the thumb too busy to stop the previous bass. Compare both effects before choosing a register.
+
+## Evidence for arranging decisions
+
+**When is a harder fingering worth offering?** Compare Bach’s [BWV 995 staff manuscript in Brussels](https://rism.online/sources/701000230) with the [anonymous Leipzig intabulation](https://rism.online/sources/200021120). The [Lute Society catalogue](https://www.lutesociety.org/lute-portal/annotated-catalogue-of-historical-lute-manuscripts) identifies D-LEm III.11.3 as French tablature for 13 courses. [Renato Cardoso](https://revistas.usp.br/revistamusica/en/article/view/125016) compares omissions, octave changes, rhythm, ornaments and articulation.
+
+In [Jadran Duncumb’s account, under “Octave transposition of basses”](https://www.audax-records.fr/post/drawing-inspiration-from-bach-s-lute-tablatures-2), the arranger raises the out-of-range low G. In the Gigue the arranger also moves a playable bass figure **down** an octave. Duncumb hears more resonance and greater freedom in the upper voice despite the harder thumb work. For Vellum, distinguish a necessary range correction from an optional change of color. Keep the player’s locked notes intact and identify each change.
+
+**Can both registers be right?** [Michel Cardin, p. 44](https://www.brilliantclassics.com/media/965237/95070-Weiss-COMPLETE-Liner-notes-Download.pdf#page=44), compares versions of Weiss’s _Angloise_. Bars 12–14 show different uses of courses 6 and 13. One source even gives alternative registers. Compare the versions with the instrument each assumes. A player choosing the higher register need not be correcting a mistake in the lower one.
+
+**Which hand stays free for the next attack?** [Lynda Sayce, lesson 38, “Right hand”](https://www.lutesociety.org/pages/beginners-lesson-38), points out an original thumb mark on course 2 in bar 5 because that voice has become the bass. She teaches thumb outside and preparing the next bass during gaps. The example uses 11 courses. The transferable idea is to follow the voice and check the time available to travel. Preparing a thumb on a ringing course can end that note early.
+
+**Where should ringing stop?** In [Wilfred Foxe’s 13-course study, step 2, pp. 8–10](https://storage.googleapis.com/lsa-files/wp-content/uploads/tree-files/Foxe_Study-for-13-course-lute.pdf#page=8), a thumb rest stroke naturally stops the preceding bass in an adjacent descent. Reversing direction leaves a bass ringing. Foxe also discusses when damping would cost too much movement. For a rising line, check for unwanted overlap against the new harmony. Preserve an intentional suspension. If an earlier release would help, make the change explicit.
+
+**Which courses can actually be stopped?** [Douglas Alton Smith, p. 31 and note 2](https://storage.googleapis.com/lsa-files/wp-content/uploads/for-public/LSA-0614-Smith-diss.pdf#page=39), describes 13-course instruments with eleven or eight courses over the fingerboard. [Vellum’s profile](../../instruments/baroque-lute-13.yaml) models the player’s eleven frettable courses. It favors open diapasons, allows stopping courses 7–11 when needed and keeps 12–13 open only. Keep the player’s actual setup with any example. A stopped bass in a source may be unavailable on another instrument.
+
+## What can be learned from a collection?
+
+[Rob Parisien’s Baroque Lute Transcriber](https://robparisien.com/lute-transcriber) reports roughly 151,000 notes from 42 modern editions of the London and Dresden Weiss manuscripts. He uses pitch, course, fret and suite tuning to rank placements. I found no public release of those counts. The most useful data to request would be aggregate **course and fret choices by sounding pitch and tuning**, with source identifiers and the available courses. These could help break ties between playable shapes. A placement count alone cannot explain why an arranger changed a bass or omitted an inner part.
+
+- [Fandango](https://fandango.musickshandmade.com/announcements/get_latest) lists selected 13-course suites from Uppsala UUB 20:13 with unusual tunings. Its [index guide](https://www.fandango.musickshandmade.com/pages/indexing) describes original tab code for Tab collections. The [manuscript catalogue](https://www.lutesociety.org/lute-portal/annotated-catalogue-of-historical-lute-manuscripts) lists mixed course counts under S-Uu Ms. Instr. musik i h. 20: 13. Check the individual setting, file format, tuning and permission for reuse.
+- [Accessible Lute Music](https://dj.lutemusic.org/) offers Fronimo and Wayne Cripps TAB files. The [collection page](https://www.lutemusic.org/index_new.html) states CC BY-NC-SA 4.0. Verify coverage and terms for the particular file. French tablature alone does not establish a 13-course D-minor setup.
+
+For each matched passage keep source and target references, tuning, and what changed in each voice. Separate observed attacks, courses, frets and written marks from inferred releases and explanations. [MEI’s tablature guidelines, §7](https://music-encoding.org/guidelines/v5/content/tablature.html) describe the rhythm sign as a minimum notated duration for the group. A new sign does not tell us exactly when every preceding string stopped.
+
+The [fingering planner](fingering.md) now connects hand assignments across attacks. Vellum considers thumb travel while choosing the path and suggests damping and preparation afterwards. No historical scores, corpus counts or trained model are bundled.

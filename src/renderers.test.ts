@@ -47,7 +47,7 @@ describe("tool renderers", () => {
     expect(getToolRenderer("check_playability")).toBeDefined();
   });
 
-  it("renders successful compile SVGs as a compact preview-opened summary", async () => {
+  it("renders successful compile SVGs as a compact summary", async () => {
     const compile = await getRegisteredRenderer<unknown, CompileResult>("compile");
 
     const result = compile.render(
@@ -57,7 +57,7 @@ describe("tool renderers", () => {
     );
 
     expect(result.isCustom).toBe(true);
-    expect(templateText(result.content)).toContain("preview opened");
+    expect(templateText(result.content)).toContain("Compiled successfully");
     expect(templateText(result.content)).not.toContain("<svg");
   });
 

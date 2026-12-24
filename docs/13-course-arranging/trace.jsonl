@@ -1,0 +1,5 @@
+{"state":{"shown":"none"}}
+{"action":"StartA","state":{"shown":"none"}}
+{"action":"StartB","state":{"shown":"none"}}
+{"action":"Finish","params":["B"],"state":{"shown":"B"}}
+{"action":"Finish","params":["A"],"state":{"shown":"A"}}

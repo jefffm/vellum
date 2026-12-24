@@ -25,6 +25,47 @@ afterAll(async () => {
 });
 
 describe("music21 analysis pipeline", () => {
+  it("preserves voice timing, rests, ties and flat spelling independently of chordification", async () => {
+    const source = splitFirstSopranoNote("hymn-simple")
+      .replace("<step>F</step><alter>1</alter>", "<step>G</step><alter>-1</alter>")
+      .replace(
+        "</measure>",
+        `
+        <backup><duration>4</duration></backup>
+        <note><rest/><duration>4</duration><voice>2</voice><type>whole</type></note>
+      </measure>`
+      );
+    const { events } = await analyze(source);
+    const opening = events!.filter((event) => event.part === "Soprano" && event.bar === 1);
+    expect(opening).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ voice: "1", type: "note", onset: 0, duration: 1, tie: "start" }),
+        expect.objectContaining({ voice: "1", type: "note", onset: 1, duration: 3, tie: "stop" }),
+        expect.objectContaining({ voice: "2", type: "rest", onset: 0, duration: 4 }),
+      ])
+    );
+    expect(events).toContainEqual(
+      expect.objectContaining({ pitch: expect.stringMatching(/^Gb\d/) })
+    );
+  });
+
+  it("aligns voices by sounding time across a split note and filters the requested rules", async () => {
+    const response = await server.post("/api/lint", {
+      source: splitFirstSopranoNote("bach-chorale-cmaj"),
+      rules: ["parallel_octaves"],
+    });
+    expect(response.status).toBe(200);
+    const { violations } = (response.data as ApiSuccess<{ violations: LintViolation[] }>).data;
+    expect(violations).toContainEqual(
+      expect.objectContaining({
+        type: "parallel_octaves",
+        bar: 8,
+        voices: ["Soprano", "Bass"],
+      })
+    );
+    expect(violations.every((violation) => violation.type === "parallel_octaves")).toBe(true);
+  });
+
   it("analyzes Bach chorale C major — key, time, voices, chords", async () => {
     if (!music21Available) return;
 
@@ -96,6 +137,15 @@ describe("music21 analysis pipeline", () => {
     }
   });
 });
+
+// Re-notate the existing held note without changing pitch or total time.
+function splitFirstSopranoNote(fixture: string): string {
+  return loadMusicXMLFixture(fixture).replace(
+    /<note>\s*(<pitch>[\s\S]*?<\/pitch>)[\s\S]*?<\/note>/,
+    `<note>$1<duration>1</duration><tie type="start"/><voice>1</voice><type>quarter</type></note>
+     <note>$1<duration>3</duration><tie type="stop"/><voice>1</voice><type>half</type><dot/></note>`
+  );
+}
 
 async function analyze(source: string): Promise<AnalysisResult> {
   const response = await server.post("/api/analyze", { source });

@@ -11,6 +11,7 @@ import {
   validateMelody,
   EngraveValidationError,
 } from "./engrave.js";
+import { createBaroqueLuteInstance } from "../../lib/instrument-instance.js";
 import { InstrumentModel } from "../../lib/instrument-model.js";
 import { loadProfile } from "../profiles.js";
 
@@ -44,6 +45,25 @@ describe("engrave — step 1: resolveInstrument", () => {
     expect(resolved.vars.include).toBe("instruments/classical-guitar-6.ily");
     expect(resolved.templateId).toBe("solo-tab");
     expect(resolved.model).toBeInstanceOf(InstrumentModel);
+  });
+
+  it("keeps the fixed arrangement instance's basses open independently of the player profile", () => {
+    const params = minimalParams({
+      instrument: "baroque-lute-13",
+      bars: [{ events: [{ type: "note", input: "position", course: 7, fret: 1, duration: "4" }] }],
+    });
+    expect(engrave(params).warnings).toContain(
+      "Bar 1, event 1: fretted diapason on course 7, fret 1"
+    );
+    const instance = createBaroqueLuteInstance("d_major");
+    expect(() =>
+      engrave({
+        ...params,
+        instrument_instance_digest: instance.contentDigest,
+        instrument_configuration: instance.tuningState.variant,
+        diapason_scheme: instance.tuningState.variant,
+      })
+    ).toThrow(/open string only/i);
   });
 
   it("resolves all 5 instruments", () => {
@@ -157,11 +177,10 @@ describe("engrave — step 2: validateEvents", () => {
     );
   });
 
-  it("rejects fret > 0 on diapason course", () => {
-    // baroque-lute-13 has courses 8-13 as diapasons
+  it.each([12, 13])("rejects fretting open-only course %i", (course) => {
     const bars: EngraveBar[] = [
       {
-        events: [{ type: "note", input: "position", course: 10, fret: 2, duration: "4" }],
+        events: [{ type: "note", input: "position", course, fret: 2, duration: "4" }],
       },
     ];
     expect(() =>

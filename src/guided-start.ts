@@ -159,7 +159,7 @@ export type GuidedDeliverable = {
     unsoundedFoundationEventIds: string[];
     bassInstrumentId?: string;
   };
-  compiled: CompileResult;
+  compiled: CompileResult & { luteParams?: import("./lib/engrave-schema.js").EngraveParams };
   preview: AudioPreview;
   candidates: Array<{
     id: string;

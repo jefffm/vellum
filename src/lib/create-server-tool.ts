@@ -10,7 +10,7 @@ export type CreateServerToolConfig<TParams extends TSchema, TDetails> = {
   description: string;
   parameters: TParams;
   endpoint: string;
-  formatContent: (response: TDetails) => string;
+  formatContent: (response: TDetails, toolCallId: string) => string;
   formatDetails?: (response: TDetails) => TDetails;
 };
 
@@ -25,7 +25,7 @@ export function createServerTool<TParams extends TSchema, TDetails>(
     description: config.description,
     parameters: config.parameters,
     execute: async (
-      _toolCallId: string,
+      toolCallId: string,
       params: Static<TParams>,
       signal?: AbortSignal
     ): Promise<AgentToolResult<TDetails>> => {
@@ -60,7 +60,7 @@ export function createServerTool<TParams extends TSchema, TDetails>(
 
       const details = config.formatDetails ? config.formatDetails(unwrapped.data) : unwrapped.data;
 
-      return toolResult(config.formatContent(details), details);
+      return toolResult(config.formatContent(details, toolCallId), details);
     },
   };
 }

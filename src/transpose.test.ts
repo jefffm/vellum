@@ -91,3 +91,14 @@ describe("transpose tool", () => {
     expect(result.details.outOfRange).toEqual([]);
   });
 });
+
+it("reports the actual result and checks the selected open basses", async () => {
+  const params = { source: "E2", interval: "2M", instrument: "baroque-lute-13" };
+  const original = await transposeTool.execute("default", params);
+  expect(original.details.outOfRange).toEqual([]);
+  expect(original.details.requiresFrettedDiapason).toEqual(["F#2"]);
+  const tuned = await transposeTool.execute("retuned", { ...params, diapason_scheme: "d_major" });
+  expect(tuned.details.outOfRange).toEqual([]);
+  expect(tuned.details.requiresFrettedDiapason).toEqual([]);
+  expect(tuned.content[0]).toMatchObject({ text: expect.stringContaining("F#2") });
+});

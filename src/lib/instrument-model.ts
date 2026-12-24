@@ -1,6 +1,6 @@
 import type { InstrumentProfile, TabPosition, TuningEntry, Violation, Voicing } from "../types.js";
 import { assertAuthorityPathRuntime } from "./authority-path-runtime.js";
-import { noteToMidi, parsePitch, transposeNote } from "./pitch.js";
+import { noteToMidi, parsePitch, scientificToLilyPond, transposeNote } from "./pitch.js";
 import {
   instrumentInstanceRange,
   soundingPitches as instanceSoundingPitches,
@@ -60,23 +60,28 @@ export class InstrumentModel {
       const openPitch = this.openPitchForCourse(course);
       const fret = targetMidi - noteToMidi(openPitch);
 
-      if (this.isDiapason(course)) {
-        if (fret === 0) {
-          positions.push({ course, fret: 0, quality: "diapason" });
-        }
-        continue;
-      }
-
-      if (fret >= 0 && fret <= this.maxFrets()) {
-        positions.push({ course, fret, quality: qualityForFret(fret) });
-      }
+      if (fret < 0 || fret > this.maxFrets() || (fret > 0 && !this.isFretted(course))) continue;
+      positions.push(this.tabPosition(course, fret));
     }
 
-    return positions.sort((a, b) => a.course - b.course || a.fret - b.fret);
+    return positions.sort(
+      (a, b) =>
+        Number(a.quality === "fretted_diapason") - Number(b.quality === "fretted_diapason") ||
+        a.course - b.course
+    );
   }
 
   pitchAtPosition(course: number, fret: number): string {
     return this.soundingPitch(course, fret);
+  }
+
+  tabPosition(course: number, fret: number): TabPosition {
+    const quality = this.isDiapason(course)
+      ? fret === 0
+        ? "diapason"
+        : "fretted_diapason"
+      : qualityForFret(fret);
+    return { course, fret, quality };
   }
 
   isFretted(course: number): boolean {
@@ -86,7 +91,10 @@ export class InstrumentModel {
   }
 
   isDiapason(course: number): boolean {
-    return !this.isFretted(course);
+    if (this.instance) return !this.isFretted(course);
+    this.assertValidCourse(course);
+    // The retunable basses can extend onto the fingerboard.
+    return course >= (this.profile.diapason_start ?? this.frettedCourseCount() + 1);
   }
 
   isReentrant(course: number): boolean {
@@ -100,7 +108,7 @@ export class InstrumentModel {
       throw new Error(`Invalid fret: ${fret}`);
     }
 
-    if (this.isDiapason(course) && fret !== 0) {
+    if (!this.isFretted(course) && fret !== 0) {
       throw new Error(`Course ${course} is a diapason and cannot be fretted`);
     }
 
@@ -118,10 +126,11 @@ export class InstrumentModel {
       throw new Error(`Fret ${fret} exceeds maximum fret ${this.maxFrets()}`);
     }
     if (this.instance) return instanceSoundingPitches(this.instance, course, fret);
-    if (this.isDiapason(course) && fret !== 0) {
+    if (!this.isFretted(course) && fret !== 0) {
       throw new Error(`Course ${course} is a diapason and cannot be fretted`);
     }
-    return [transposeNote(this.openPitchForCourse(course), fret)];
+    const openPitch = this.openPitchForCourse(course);
+    return [fret === 0 ? openPitch : transposeNote(openPitch, fret)];
   }
 
   maxStretch(): number {
@@ -161,6 +170,7 @@ export class InstrumentModel {
   }
 
   frettedCourseCount(): number {
+    if (this.instance) return this.instance.courses.filter((course) => course.stopped).length;
     if (this.profile.fretted_courses !== undefined) {
       return this.profile.fretted_courses;
     }
@@ -174,20 +184,22 @@ export class InstrumentModel {
 
   voicingsForChord(pitches: string[], maxStretch?: number): Voicing[] {
     assertAuthorityPathRuntime("authority.ranker.plucked-string-arrangement", "production");
+    return this.voicingsForPositions(
+      pitches.map((pitch) => this.positionsForPitch(pitch)),
+      maxStretch
+    );
+  }
+
+  voicingsForPositions(positionSets: TabPosition[][], maxStretch?: number): Voicing[] {
+    assertAuthorityPathRuntime("authority.ranker.plucked-string-arrangement", "production");
     maxStretch ??= this.maxStretch();
-    if (pitches.length === 0) {
-      return [];
-    }
-
-    const positionSets = pitches.map((pitch) => this.positionsForPitch(pitch));
-
-    if (positionSets.some((positions) => positions.length === 0)) {
+    if (!positionSets.length || positionSets.some((positions) => positions.length === 0)) {
       return [];
     }
 
     const voicings: Voicing[] = [];
 
-    for (const positions of cartesianProduct(positionSets)) {
+    for (const positions of distinctCourseAssignments(positionSets)) {
       const playability = this.isPlayable(positions, maxStretch);
 
       if (!playability.ok) {
@@ -208,6 +220,7 @@ export class InstrumentModel {
 
     return voicings.sort(
       (a, b) =>
+        frettedDiapasons(a) - frettedDiapasons(b) ||
         a.stretch - b.stretch ||
         b.open_strings - a.open_strings ||
         b.campanella_score - a.campanella_score
@@ -259,11 +272,17 @@ export class InstrumentModel {
       }
       return;
     }
-    if (!this.profile.diapason_schemes?.[key]) {
+    if (!Array.isArray(this.profile.diapason_schemes?.[key])) {
       throw new Error(`Unknown diapason scheme: ${key}`);
     }
 
     this.currentDiapasonScheme = key;
+  }
+
+  diapasonTuning(): string {
+    // LilyPond reverses the chord to build its course list.
+    const pitches = [...this.diapasonPitches().values()].reverse().map(scientificToLilyPond);
+    return `\\stringTuning <${pitches.join(" ")}>`;
   }
 
   distanceBetween(pos1: TabPosition, pos2: TabPosition): number {
@@ -297,7 +316,7 @@ export class InstrumentModel {
       }
       courses.add(position.course);
 
-      if (this.isDiapason(position.course) && position.fret !== 0) {
+      if (!this.isFretted(position.course) && position.fret !== 0) {
         violations.push({
           bar: 0,
           type: "out_of_range",
@@ -376,7 +395,7 @@ export class InstrumentModel {
   private diapasonCourses(): number[] {
     return this.tuningEntries()
       .map((entry) => this.courseFromTuning(entry))
-      .filter((course) => !this.isFretted(course));
+      .filter((course) => this.isDiapason(course));
   }
 
   private defaultDiapasonScheme(): string | undefined {
@@ -389,6 +408,10 @@ export class InstrumentModel {
       throw new Error(`Invalid course: ${course}`);
     }
   }
+}
+
+function frettedDiapasons(voicing: Voicing): number {
+  return voicing.positions.filter((position) => position.quality === "fretted_diapason").length;
 }
 
 function qualityForFret(fret: number): TabPosition["quality"] {
@@ -407,11 +430,20 @@ function fretSpan(positions: TabPosition[]): number {
   return Math.max(...frets) - Math.min(...frets);
 }
 
-function cartesianProduct<T>(sets: T[][]): T[][] {
-  return sets.reduce<T[][]>(
-    (accumulator, set) => accumulator.flatMap((items) => set.map((item) => [...items, item])),
-    [[]]
-  );
+/** One choice per note, in input order. A fixed course gets a singleton set. */
+export function* distinctCourseAssignments<T extends { course: number }>(
+  sets: T[][],
+  chosen: T[] = []
+): Generator<T[]> {
+  if (chosen.length === sets.length) {
+    yield chosen;
+    return;
+  }
+
+  for (const option of sets[chosen.length]) {
+    if (chosen.some((position) => position.course === option.course)) continue;
+    yield* distinctCourseAssignments(sets, [...chosen, option]);
+  }
 }
 
 function withOctave(pitchClass: string, octave: number): string {

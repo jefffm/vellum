@@ -105,8 +105,10 @@ export function renderEvaluationReportFragment(container: HTMLElement, input: st
 
 function formatCompileMeta(details: CompileResult): string {
   const parts = [
-    details.barCount ? `${details.barCount} bars` : undefined,
-    details.voiceCount ? `${details.voiceCount} voices` : undefined,
+    details.barCount ? `${details.barCount} bar${details.barCount === 1 ? "" : "s"}` : undefined,
+    details.voiceCount
+      ? `${details.voiceCount} voice${details.voiceCount === 1 ? "" : "s"}`
+      : undefined,
     details.pdf ? "PDF available" : undefined,
   ].filter(Boolean);
   return parts.length > 0 ? parts.join(" · ") : "Compiled successfully";
